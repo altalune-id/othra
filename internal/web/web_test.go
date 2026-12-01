@@ -111,9 +111,11 @@ func TestStaticAssets(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, "image/png", rec.Header().Get("Content-Type"))
 
-		rec = get(t, srv, base+"/static/othra-mark.svg")
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "image/svg+xml", rec.Header().Get("Content-Type"))
+		for _, mark := range []string{"/static/othra-mark.svg", "/static/othra-mark-tile.svg"} {
+			rec = get(t, srv, base+mark)
+			assert.Equal(t, http.StatusOK, rec.Code, mark)
+			assert.Equal(t, "image/svg+xml", rec.Header().Get("Content-Type"), mark)
+		}
 
 		for _, js := range []string{"/static/password.js", "/static/lang.js"} {
 			rec = get(t, srv, base+js)
