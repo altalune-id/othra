@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/altalune-id/othra/httpclient"
 	"github.com/altalune-id/othra/internal/kernel/events"
 	"github.com/altalune-id/othra/internal/kernel/outbox"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
@@ -159,6 +160,9 @@ func (d *Deliverer) post(
 
 	resp, err := d.client.Do(req)
 	if err != nil {
+		if httpclient.IsPrivateAddressError(err) {
+			return receipt{}, &DestinationNotAllowedError{Cause: err}
+		}
 		return receipt{}, fmt.Errorf("webhook.Deliver: post: %w", err)
 	}
 	rc := readReceipt(resp)

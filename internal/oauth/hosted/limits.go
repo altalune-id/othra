@@ -27,9 +27,9 @@ func RedeemIPRule() ratelimit.Rule {
 	return ratelimit.Rule{Name: "hosted-redeem-ip", Rate: 30, Per: time.Minute, Burst: 30}
 }
 
-// FormIPRule limits the picker, sign-out and terms forms per client IP and project: 60 an hour.
+// FormIPRule limits the picker, sign-out, terms, consent and federation forms per client IP and project: 60 a minute.
 func FormIPRule() ratelimit.Rule {
-	return ratelimit.Rule{Name: "hosted-form-ip", Rate: 60, Per: time.Hour, Burst: 60}
+	return ratelimit.Rule{Name: "hosted-form-ip", Rate: 60, Per: time.Minute, Burst: 60}
 }
 
 // LinkSessionRule limits starting to link an upstream per signed-in account (user session) and project: 10 an hour.
