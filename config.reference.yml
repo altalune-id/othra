@@ -196,6 +196,8 @@ oauth:
     idle: 720h
 
 outbox:
+  # env: OTHRA_OUTBOX_ALLOW_PRIVATE_HOSTS
+  allowPrivateHosts: false
   # env: OTHRA_OUTBOX_IDLE_POLL
   idlePoll: 5s
 

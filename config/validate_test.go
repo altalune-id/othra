@@ -77,6 +77,8 @@ func TestValidate_EveryRule(t *testing.T) {
 		{"scheduler.shutdownGrace negative", func(c *Config) { c.Scheduler.ShutdownGrace = -time.Second }, invalidSetting("scheduler.shutdownGrace")},
 		{"outbox.idlePoll set", func(c *Config) { c.Outbox.IdlePoll = 10 * time.Minute }, valid},
 		{"outbox.idlePoll negative", func(c *Config) { c.Outbox.IdlePoll = -time.Second }, invalidSetting("outbox.idlePoll")},
+		{"outbox.allowPrivateHosts selfhosted production", func(c *Config) { c.Mode = ModeSelfhosted; c.Outbox.AllowPrivateHosts = true }, valid},
+		{"outbox.allowPrivateHosts cloud", func(c *Config) { c.Mode = ModeCloud; c.Outbox.AllowPrivateHosts = true }, invalidSetting("outbox.allowPrivateHosts")},
 		{"mail.idlePoll set", func(c *Config) { c.Mail.IdlePoll = 10 * time.Minute }, valid},
 		{"mail.idlePoll negative", func(c *Config) { c.Mail.IdlePoll = -time.Second }, invalidSetting("mail.idlePoll")},
 		{"nats.connectTimeout negative", func(c *Config) { c.NATS.ConnectTimeout = -time.Second }, invalidSetting("nats.connectTimeout")},

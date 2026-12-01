@@ -108,6 +108,15 @@ type SchedulerConfig struct {
 // OutboxConfig tunes the webhook outbox dispatch worker.
 type OutboxConfig struct {
 	IdlePoll time.Duration `yaml:"idlePoll" mapstructure:"idlePoll" validate:"gte=0"`
+	// AllowPrivateHosts lets a production self-hosted deploy deliver webhooks to private or loopback addresses.
+	AllowPrivateHosts bool `yaml:"allowPrivateHosts" mapstructure:"allowPrivateHosts"`
+}
+
+func (c *Config) validateOutbox() error {
+	if c.Outbox.AllowPrivateHosts && c.Mode == ModeCloud {
+		return &InvalidSettingError{Key: "outbox.allowPrivateHosts", Reason: "is for self-hosted Othra only"}
+	}
+	return nil
 }
 
 // Mode selects the deployment posture: selfhosted (single tenant) or cloud (multi-tenant).
@@ -175,6 +184,7 @@ func (c *Config) Validate() error {
 		c.validateAuth,
 		c.validateCompliance,
 		c.validateMail,
+		c.validateOutbox,
 		c.validateRateLimit,
 		c.validateRedis,
 		c.validateNATS,
