@@ -26,6 +26,7 @@ internal/web/static/*
 !internal/web/static/favicon-32x32.png
 !internal/web/static/favicon.ico
 !internal/web/static/othra-mark.svg
+!internal/web/static/othra-mark-tile.svg
 !internal/web/static/google-sans-flex-500.woff2
 !internal/web/static/google-sans-flex-OFL.txt
 !internal/web/static/fonts/
