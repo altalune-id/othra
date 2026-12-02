@@ -195,7 +195,7 @@ func TestHosted_MagicLinkEndToEnd(t *testing.T) {
 	require.Len(t, mails, 1)
 	m := mails[0]
 	assert.Equal(t, "ana@example.com", m.To)
-	assert.Equal(t, `"Shop" <no-reply@othra.example>`, m.From)
+	assert.Equal(t, `"Othra" <no-reply@othra.example>`, m.From)
 	assert.Equal(t, "Finish signing up to Shop", m.Subject)
 	link := signInLinkRE.FindString(m.TextBody)
 	require.NotEmpty(t, link, m.TextBody)
