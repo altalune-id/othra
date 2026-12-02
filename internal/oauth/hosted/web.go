@@ -100,31 +100,31 @@ func (h *Web) WithLimits(l layout.Limits) *Web {
 // Register mounts the hosted pages and the branded catch-all 404 on mux.
 func (h *Web) Register(mux *http.ServeMux) {
 	p := layout.Path(h.cfg.BasePath, "/p/{handle}")
-	mux.HandleFunc("GET "+p+"/login", h.page(h.login))
+	mux.HandleFunc("GET "+p+"/login", h.view(h.login))
 	mux.HandleFunc("POST "+p+"/login", h.page(h.issue))
-	mux.HandleFunc("GET "+p+"/login/sent", h.page(h.sent))
+	mux.HandleFunc("GET "+p+"/login/sent", h.view(h.sent))
 	mux.HandleFunc("POST "+p+"/login/resend", h.page(h.resend))
-	mux.HandleFunc("GET "+p+"/login/verify", h.page(h.verify))
+	mux.HandleFunc("GET "+p+"/login/verify", h.view(h.verify))
 	mux.HandleFunc("POST "+p+"/login/verify", h.page(h.redeem))
 	mux.HandleFunc("POST "+p+"/login/select", h.page(h.selectAccount))
 	mux.HandleFunc("POST "+p+"/login/signout", h.page(h.signOut))
-	mux.HandleFunc("GET "+p+"/terms", h.page(h.terms))
+	mux.HandleFunc("GET "+p+"/terms", h.view(h.terms))
 	mux.HandleFunc("POST "+p+"/terms", h.page(h.acceptTerms))
-	mux.HandleFunc("GET "+p+"/account/{rest...}", h.page(h.portal))
+	mux.HandleFunc("GET "+p+"/account/{rest...}", h.view(h.portal))
 	if h.fed != nil {
-		mux.HandleFunc("GET "+p+string(linkingPage), h.page(h.linking))
+		mux.HandleFunc("GET "+p+string(linkingPage), h.view(h.linking))
 	}
-	mux.HandleFunc("GET "+p+"/signed-out", h.page(h.signedOut))
+	mux.HandleFunc("GET "+p+"/signed-out", h.view(h.signedOut))
 	if h.oauth.Grants != nil {
 		mux.HandleFunc("GET "+p+authorizePath, h.page(h.authorize))
 		mux.HandleFunc("POST "+p+authorizePath, h.page(h.authorize))
 		mux.HandleFunc("GET "+p+endSessionPath, h.page(h.endSession))
 		mux.HandleFunc("POST "+p+endSessionPath, h.page(h.endSession))
-		mux.HandleFunc("GET "+p+string(pageConsent), h.page(h.consent))
+		mux.HandleFunc("GET "+p+string(pageConsent), h.view(h.consent))
 		mux.HandleFunc("POST "+p+string(pageConsent), h.page(h.answerConsent))
 	}
 	h.registerFederation(mux, p)
-	mux.HandleFunc(p+"/", h.page(h.notFound))
+	mux.HandleFunc(p+"/", h.view(h.notFound))
 }
 
 type site struct {
@@ -161,6 +161,18 @@ func (h *Web) page(fn func(w http.ResponseWriter, r *http.Request, s *site)) htt
 			return
 		}
 		fn(w, r, h.site(i))
+	}
+}
+
+// SECURITY: a page view is counted per client IP before the project lookup or any other database work.
+func (h *Web) view(fn func(w http.ResponseWriter, r *http.Request, s *site)) http.HandlerFunc {
+	next := h.page(fn)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := h.allow(r, h.ipSubject(r), PageIPRule()); err != nil {
+			h.limited(w, r, nil, err)
+			return
+		}
+		next(w, r)
 	}
 }
 

@@ -306,9 +306,11 @@ func (f *fakeUsers) AcceptTerms(_ context.Context, a TermsAcceptance) error {
 type fakeIssuers struct {
 	byHandle map[string]*project.Issuer
 	err      error
+	resolves int
 }
 
 func (f *fakeIssuers) Resolve(r *http.Request) (*project.Issuer, error) {
+	f.resolves++
 	if f.err != nil {
 		return nil, f.err
 	}

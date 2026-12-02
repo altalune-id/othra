@@ -11,6 +11,9 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/config"
+	"github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
+	"github.com/altalune-id/othra/gen/go/resourceserver/v1/resourceserverv1connect"
+	"github.com/altalune-id/othra/gen/go/resourceserver/v1/resourceserverv1mcp"
 	"github.com/altalune-id/othra/httpserver"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/controlplane"
@@ -29,6 +32,16 @@ import (
 	"github.com/altalune-id/othra/internal/web/middleware"
 	rootmcp "github.com/altalune-id/othra/mcp"
 )
+
+const requestDeadline = 10 * time.Second
+
+// NOTE: these wait on a third party (resource server metadata, object storage) under their own timeouts, so no deadline.
+func deadlineExemptRPCs() []string {
+	return []string{
+		resourceserverv1connect.ResourceServerServiceVerifyResourceServerProcedure,
+		projectv1connect.ProjectServiceCompleteProjectLogoUploadProcedure,
+	}
+}
 
 // SECURITY: the lockdown switch; /api, /mcp and the console refuse a request without a credential. Revert its commit to undo.
 const requireCredentials = true
@@ -55,9 +68,12 @@ func buildAPIHandler(
 			CookieSecret: svcs.StateSecret,
 			Permissions:  permission.Table(),
 			Required:     requireCredentials,
+			Throttle:     apiThrottle(svcs),
 			Logger:       log,
 		},
-		Validator: svcs.Validator,
+		Validator:       svcs.Validator,
+		RequestDeadline: requestDeadline,
+		DeadlineExempt:  deadlineExemptRPCs(),
 	}
 	if cfg.OpenAPI.RequireBasicAuth {
 		opts.OpenAPIBasicAuth = &controlplane.BasicAuth{User: cfg.OpenAPI.BasicAuthUser, Password: cfg.OpenAPI.BasicAuthPassword}
@@ -116,14 +132,16 @@ func buildMCPHandler(srv *rootmcp.Server, svcs *Services, resource tokens.Resour
 	if h == nil {
 		return nil
 	}
-	return mcpinternal.Authenticate(mcpinternal.AuthOptions{
+	h = mcpinternal.Authenticate(mcpinternal.AuthOptions{
 		Chain:      mcpChain(svcs),
 		KeyPrefix:  svcs.KeyScheme.Prefix(),
 		Required:   requireCredentials,
 		Resource:   resource,
 		ToolScopes: toolScopes(srv.Registry()),
+		Throttle:   apiThrottle(svcs),
 		Logger:     log,
 	})(h)
+	return mcpinternal.Deadline(requestDeadline, resourceserverv1mcp.ResourceServerVerifyToolName)(h)
 }
 
 // SECURITY: no session authenticator — /mcp has no CSRF guard, so a browser cookie must never act on it.

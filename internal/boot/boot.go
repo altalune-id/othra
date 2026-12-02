@@ -130,7 +130,7 @@ func Boot(ctx context.Context, cfg config.Config, log *slog.Logger, opts ...Opti
 	if err != nil {
 		return nil, err
 	}
-	svcs.AuthLimiter = lims.auth
+	svcs.AuthLimiter, svcs.APILimiter = lims.auth, lims.api
 	svcs.Clients.WithFetchLimits(authLimits(cfg, svcs))
 	if svcs.Validator, err = controlplane.NewValidator(); err != nil {
 		return nil, err
@@ -148,6 +148,7 @@ func Boot(ctx context.Context, cfg config.Config, log *slog.Logger, opts ...Opti
 	warnUpstreamSwitches(cfg.Upstreams, log)
 	dbHealth := buildDBHealth(k, cfg, log)
 	apiHandler := buildAPIHandler(svcs, k.Reporter.Unexpected, cfg.API, cfg.HTTP.BasePath, log)
+	apiHandler = guardCredentials(apiHandler, cfg, lims, apiLimitedCode, log)
 	crossSite := slices.Concat(hosted.CrossSitePOSTs(cfg.HTTP.BasePath), oidc.CrossSitePOSTs(cfg.HTTP.BasePath))
 	crossOrigin, err := buildCrossOrigin(cfg.HTTP.BaseURL, crossSite)
 	if err != nil {
@@ -178,7 +179,7 @@ func Boot(ctx context.Context, cfg config.Config, log *slog.Logger, opts ...Opti
 			api:        apiHandler,
 			console:    consoleHandler,
 			portal:     portalAssets,
-			mcp:        buildMCPHandler(mcpServer, svcs, mcpResource, log),
+			mcp:        guardCredentials(buildMCPHandler(mcpServer, svcs, mcpResource, log), cfg, lims, mcpLimitedCode, log),
 			mcpDocs:    mcpDocs,
 			routes:     buildRoutes(cfg, svcs, consoleRP, log, k.Reporter.Unexpected),
 			public:     issuerPublic,

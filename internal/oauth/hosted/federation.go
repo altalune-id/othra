@@ -49,7 +49,7 @@ func (h *Web) registerFederation(mux *http.ServeMux, p string) {
 	g := p + "/federation/" + string(upstream.KindGoogle)
 	mux.HandleFunc("POST "+g+"/start", h.page(h.federationStart))
 	mux.HandleFunc("GET "+g+"/start", methodNotAllowed)
-	mux.HandleFunc("GET "+g+"/continue", h.page(h.federationContinue))
+	mux.HandleFunc("GET "+g+"/continue", h.view(h.federationContinue))
 	mux.HandleFunc("GET "+g+"/callback", h.page(h.federationCallback))
 }
 

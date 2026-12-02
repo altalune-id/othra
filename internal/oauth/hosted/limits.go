@@ -27,6 +27,11 @@ func RedeemIPRule() ratelimit.Rule {
 	return ratelimit.Rule{Name: "hosted-redeem-ip", Rate: 30, Per: time.Minute, Burst: 30}
 }
 
+// PageIPRule limits hosted page views per client IP across every project, before the project lookup: 600 a minute, 300 at once.
+func PageIPRule() ratelimit.Rule {
+	return ratelimit.Rule{Name: "hosted-page-ip", Rate: 600, Per: time.Minute, Burst: 300}
+}
+
 // FormIPRule limits the picker, sign-out, terms, consent and federation forms per client IP and project: 60 a minute.
 func FormIPRule() ratelimit.Rule {
 	return ratelimit.Rule{Name: "hosted-form-ip", Rate: 60, Per: time.Minute, Burst: 60}

@@ -151,6 +151,7 @@ func TestValidate_EveryRule(t *testing.T) {
 		{"rateLimit.maxKeys 0 with memory", func(c *Config) { c.RateLimit.MaxKeys = 0 }, invalidSetting("rateLimit.maxKeys")},
 		{"rateLimit.maxKeys 0 with redis", func(c *Config) {
 			c.RateLimit.Driver, c.RateLimit.MaxKeys, c.RateLimit.Auth.Enabled = RateLimitDriverRedis, 0, false
+			c.RateLimit.API.Enabled = false
 		}, valid},
 		{"resourceServers.verification.allowPrivateHosts in development", func(c *Config) {
 			devConsole(c)

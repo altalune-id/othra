@@ -458,3 +458,16 @@ func TestFederation_ConnectFailureWording(t *testing.T) {
 	assert.Contains(t, signIn.body, "Couldn&#39;t sign in with Google", "a sign-in failure keeps the sign-in wording")
 	assert.Contains(t, signIn.body, "Back to sign in")
 }
+
+func TestFederation_ContinueFloodIsRefusedBeforeTheProjectLookup(t *testing.T) {
+	f, _ := newFederationFixture(t)
+	f.web.WithLimits(layout.Limits{Limiter: memory.New(1000, memory.WithClock(ratelimittest.NewClock().Now))})
+	for i := range PageIPRule().Burst {
+		require.NotEqual(t, http.StatusTooManyRequests, f.do(f.client, http.MethodGet, "/p/acme/login", nil).status, "view %d", i+1)
+	}
+	resolves := f.issuers.resolves
+	page := f.do(f.client, http.MethodGet, "/p/acme/federation/google/continue", nil)
+	assert.Equal(t, http.StatusTooManyRequests, page.status)
+	assert.NotEmpty(t, page.header.Get("Retry-After"))
+	assert.Equal(t, resolves, f.issuers.resolves, "a refused continue never looks up the project")
+}
