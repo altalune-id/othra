@@ -507,7 +507,7 @@ func TestWeb_Mail(t *testing.T) {
 	f.submit(f.client, login, "/login", url.Values{"email": {"ana@example.com"}}, "Accept-Language", "id")
 	require.Len(t, f.users.mails, 1)
 	m := f.users.mails[0]
-	assert.Equal(t, `"Acme" <no-reply@othra.example>`, m.From)
+	assert.Equal(t, `"Othra" <no-reply@othra.example>`, m.From, "the From name is the sender's, never the project's")
 	assert.Equal(t, "help@acme.example", m.ReplyTo)
 	assert.Equal(t, "ana@example.com", m.To)
 	assert.Equal(t, "Selesaikan pendaftaran di Acme", m.Subject, "an unknown email gets the sign-up variant")
@@ -522,7 +522,19 @@ func TestWeb_Mail(t *testing.T) {
 	assert.Empty(t, m.ReplyTo)
 	assert.NotContains(t, m.TextBody, "Reply to this email")
 	assert.NoError(t, m.Validate(), "a hostile project name stays one header")
-	assert.Contains(t, m.From, "<no-reply@othra.example>")
+	assert.Equal(t, `"Othra" <no-reply@othra.example>`, m.From, "a project name never reaches the From header")
+}
+
+// a mail.from without a display name still sends as Othra, never as the project.
+func TestWeb_MailFromWithoutName(t *testing.T) {
+	f := newWebFixture(t)
+	f.web.cfg.MailFrom = "no-reply@othra.example"
+	f.acme.DisplayName = "Google Security"
+	login := f.get(f.client, "/p/acme/login")
+	f.submit(f.client, login, "/login", url.Values{"email": {"ana@example.com"}})
+	require.Len(t, f.users.mails, 1)
+	assert.Equal(t, `"Othra" <no-reply@othra.example>`, f.users.mails[0].From)
+	assert.Contains(t, f.users.mails[0].Subject, "Google Security", "the project name stays in the subject")
 }
 
 // the per-email limits and the cooldown are silent; the per-IP limits answer 429.
@@ -556,7 +568,45 @@ func TestWeb_RateLimits(t *testing.T) {
 	assert.NotContains(t, limited.body, "Too many attempts. Try again", "the shared AUT003 sentence is not used")
 	assert.Contains(t, limited.body, "AUT003")
 	assert.Contains(t, limited.body, "Back to sign in", "the sign-in flow's own 429 keeps its way back")
-	assert.Equal(t, http.StatusSeeOther, send("beta", "y@example.com").status, "limits are per project")
+}
+
+// the per-email limit is per project, so spending it in one project never locks the same email out of another.
+func TestWeb_EmailLimitIsPerProject(t *testing.T) {
+	clock := ratelimittest.NewClock()
+	f := newWebFixture(t)
+	f.users.now = clock.Now
+	f.web.WithLimits(layout.Limits{Limiter: memory.New(1000, memory.WithClock(clock.Now))})
+	send := func(handle string) {
+		login := f.get(f.client, "/p/"+handle+"/login?add=1")
+		page := f.submit(f.client, login, "/login", url.Values{"email": {"ana@example.com"}})
+		assert.Equal(t, http.StatusSeeOther, page.status, "the same answer, sent or not")
+		clock.Advance(61 * time.Second)
+	}
+	for range 4 {
+		send("acme")
+	}
+	require.Len(t, f.users.issued, 3, "3 in 15 minutes in acme: the 4th is dropped silently")
+	send("beta")
+	assert.Len(t, f.users.issued, 4, "beta still mails the same email")
+}
+
+// the per-IP limit counts across projects, so more projects never mean more mail from one client.
+func TestWeb_IPLimitCountsAcrossProjects(t *testing.T) {
+	clock := ratelimittest.NewClock()
+	f := newWebFixture(t)
+	f.users.now = clock.Now
+	f.web.WithLimits(layout.Limits{Limiter: memory.New(1000, memory.WithClock(clock.Now))})
+	send := func(handle string) hostedPage {
+		login := f.get(f.client, "/p/"+handle+"/login?add=1")
+		return f.submit(f.client, login, "/login", url.Values{"email": {"x" + uuid.NewString() + "@example.com"}})
+	}
+	for range 10 {
+		require.Equal(t, http.StatusSeeOther, send("acme").status)
+	}
+	limited := send("beta")
+	assert.Equal(t, http.StatusTooManyRequests, limited.status, "11th send in a minute from one IP, in another project")
+	assert.Contains(t, limited.body, "AUT003")
+	assert.Len(t, f.users.issued, 10)
 }
 
 // a request the cooldown blocks spends no per-email budget, so a send after the cooldown still mails.

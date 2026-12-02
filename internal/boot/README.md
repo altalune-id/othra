@@ -542,10 +542,13 @@ URL into a cookie holding the link's id, a POST redeems), `/login/select`, `/log
 (`issued_at ‖ HMAC(cookie ‖ project ‖ form ‖ issued_at)`, bound to the `__Secure-othra_csrf` cookie, renewed at sign-in,
 valid `endUsers.csrf.maxAge`, default 1 h) behind the cross-origin check. The CSRF and cookie keys are derived from
 `http.stateSecret`, one per purpose. The browser session cookie `__Secure-othra_eu` (`Path=/p/<handle>/`) carries the
-signed secret; the store keeps its hash. `return_to` passes `hosted.ReturnTo` on every hop. Magic-link sends and redeems
-and the other forms are limited per client IP and project on `Services.AuthLimiter`; the per-email send limit and the
-resend cooldown answer like a sent link. The mail is from `"<project>" <mail.from>`, with Reply-To the project's support
-email, in the request's language. Signing an account out also revokes its grants, in the same unit of work (`enduser`'s `Grants` port, below).
+signed secret; the store keeps its hash. `return_to` passes `hosted.ReturnTo` on every hop. Every magic-link send
+(login, resend, Google collision) is limited per client IP across every project, so more projects never mean more mail,
+and per email and project; redeems and the other forms are limited per client IP and project, all on
+`Services.AuthLimiter`. The per-email send limit and the resend
+cooldown answer like a sent link. The mail is from the display name of `mail.from` (`Othra` when it has none), never the
+project's; the project's name appears in the subject and body only, with Reply-To the project's support email, in the
+request's language. Signing an account out also revokes its grants, in the same unit of work (`enduser`'s `Grants` port, below).
 
 When `Services.Grants`, `Services.Clients`, `Services.Keys`, `Services.ResourceServers` and `Services.Consents` are set,
 `buildHosted` also serves `/oauth2/authorize`, `/consent` and `/oauth2/end-session` (GET and POST) through the `hostedOAuth`
