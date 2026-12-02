@@ -679,9 +679,10 @@ listener (`k.Queue.Listener`, which starts at the stream's next message) wheneve
 
 ## Rate limits
 
-Othra's own rate limiter has one switch per group, and all groups share one store. The only group now is
+Othra's own rate limiter has one switch per group, and all groups share one store. The groups are
 `auth` (`rateLimit.auth.enabled`), **on by default** with the `memory` driver, so a default deploy limits the
-admin sign-in and the hosted end-user forms. A deployment that limits at the edge (a CDN, nginx, an API gateway)
+admin sign-in and the hosted end-user pages and forms, and `api` (`rateLimit.api.enabled`, also **on by default**:
+`/api` and `/mcp` credentials per client IP and calls per principal). A deployment that limits at the edge (a CDN, nginx, an API gateway)
 may turn it off. With every group off, no store and no janitor exist and every group gets `ratelimit.Disabled()`,
 which allows every call.
 
@@ -716,9 +717,25 @@ which allows every call.
   `/oauth2/introspect` 600 a minute per project and client IP, failed authentications included (`oauth-introspect-ip`), and 600
   a minute per project and authenticated resource server (`oauth-introspect-server`). They answer 429 with `Retry-After` and fail open when the
   store fails, so the apps keep their tokens through a Redis outage.
+  Every hosted page view (`GET` sign-in, sent, verify, terms, consent, linking, federation continue,
+  signed-out, the portal index and the hosted 404) counts 600 a minute, 300 at once, per client IP across every project
+  (`hosted-page-ip`), before the project lookup; it answers 429 with `Retry-After` and fails closed. The
+  authorize and end-session pages keep their own per-project limit instead.
   The portal API (`account.v1`) counts every write per project and user session, 30 a minute (`account-write-session`), and
   personal-token creation 10 an hour (`account-token-create-session`); reads are not counted. A limit answers `AUT003`
   (`resource_exhausted`); a failing store fails closed.
+- **Where (api group):** `guardCredentials` charges every `/api` (Connect) and `/mcp` request that carries a
+  credential (an `Authorization` header or a session cookie) to `api-auth-fail-ip` (20 a minute, 60 at once,
+  per client IP) before any key lookup, token verification or database work. Each request gets its
+  token back when it ends, unless authentication noted a failed credential or the client hung up, so only
+  failed and in-flight checks stay counted. Then `api-principal` (600 a minute, 120 at once, per API key or
+  person) counts each authenticated call; a refused principal keeps its IP charge. A refusal answers 429:
+  Connect `resource_exhausted`, MCP `AUT003` with `Retry-After`. A failing store answers 503 (fail closed).
+- **Request deadline:** every Connect call on `/api` and every `/mcp` request is cut after 10 s
+  (`requestDeadline`): Connect answers `deadline_exceeded`, MCP answers 503 `DEADLINE_EXCEEDED`. A typed app
+  error keeps its own code. `VerifyResourceServer` and the MCP tool `resource_server_verify` run without it,
+  because they fetch the resource server's metadata under `resourceServers.verification.timeout` (up to 1 min),
+  and so does `CompleteProjectLogoUpload`, which waits on object storage under its own timeout.
 - **Client IP:** `layout.ClientIP` keys on `RemoteAddr`, or, when `http.trustedProxyHops` (env
   `OTHRA_HTTP_TRUSTED_PROXY_HOPS`) is n >= 1, on the n-th `X-Forwarded-For` entry counted from the
   right. Each trusted proxy appends the address it saw, so entries further left are whatever the

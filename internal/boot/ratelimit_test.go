@@ -3,6 +3,9 @@ package boot
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/redis/go-redis/v9"
@@ -10,10 +13,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/altalune-id/othra/config"
+	"github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
+	"github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
+	"github.com/altalune-id/othra/gen/go/resourceserver/v1/resourceserverv1connect"
+	"github.com/altalune-id/othra/internal/apikey"
 	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/kernel/ratelimit/memory"
 	ratelimitredis "github.com/altalune-id/othra/internal/kernel/ratelimit/redis"
+	"github.com/altalune-id/othra/internal/kernel/session"
+	"github.com/altalune-id/othra/internal/kernel/tokens"
+	"github.com/altalune-id/othra/internal/org"
+	"github.com/altalune-id/othra/internal/testutil/fakes"
 )
 
 func TestBuildLimiters_OffByDefault(t *testing.T) {
@@ -116,4 +127,93 @@ func TestAuthLimits(t *testing.T) {
 	l = authLimits(config.Config{HTTP: config.HTTPConfig{TrustedProxyHops: 2}}, &Services{AuthLimiter: m})
 	assert.Same(t, m, l.Limiter)
 	assert.Equal(t, 2, l.TrustedProxyHops)
+}
+
+func TestBuildLimiters_APIGroup(t *testing.T) {
+	off, err := buildLimiters(config.Config{RateLimit: config.RateLimitConfig{MaxKeys: 7}}, nil, testLogger())
+	require.NoError(t, err)
+	assert.Nil(t, off.api, "off limits nothing")
+	on, err := buildLimiters(config.Config{RateLimit: config.RateLimitConfig{MaxKeys: 7, API: config.RateLimitGroupConfig{Enabled: true}}}, nil, testLogger())
+	require.NoError(t, err)
+	assert.Same(t, on.janitor, on.api, "the group counts in the shared store")
+	assert.Equal(t, ratelimit.Disabled(), on.auth, "each group has its own switch")
+}
+
+func gatedServices(t *testing.T, cfg config.Config) (*Services, limiters) {
+	t.Helper()
+	lims, err := buildLimiters(cfg, nil, testLogger())
+	require.NoError(t, err)
+	return &Services{
+		Orgs:      org.NewService(&fakes.OrgStore{}, fakes.Transactor{}, fakes.NoMemberRoles{}, nil, nil),
+		KeyScheme: apikey.NewScheme(""), KeyAuthn: &apikey.Authenticator{}, APILimiter: lims.api,
+	}, lims
+}
+
+func TestGuardCredentials_ForgedFloodOnMCPIsRefusedBeforeAuthentication(t *testing.T) {
+	cfg := config.Config{RateLimit: config.RateLimitConfig{MaxKeys: 100, API: config.RateLimitGroupConfig{Enabled: true}}}
+	svcs, lims := gatedServices(t, cfg)
+	h := guardCredentials(buildMCPHandler(buildMCPServer(config.MCPConfig{Enabled: true}, svcs, nil), svcs, tokens.Resource{}, nil), cfg, lims, mcpLimitedCode, nil)
+
+	burst := apiFailedCredentialRule().Burst
+	for i := range burst + 5 {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.Header.Set("Authorization", "Token forged")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if i < burst {
+			require.Equal(t, http.StatusUnauthorized, rec.Code, "call %d", i+1)
+			continue
+		}
+		require.Equal(t, http.StatusTooManyRequests, rec.Code, "call %d", i+1)
+		require.NotEmpty(t, rec.Header().Get("Retry-After"))
+	}
+}
+
+func TestGuardCredentials_OffPassesThrough(t *testing.T) {
+	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	h := guardCredentials(next, config.Config{}, limiters{}, mcpLimitedCode, nil)
+	assert.NotNil(t, h)
+	assert.Nil(t, guardCredentials(nil, config.Config{}, limiters{api: memory.New(1)}, mcpLimitedCode, nil), "an unmounted surface stays unmounted")
+}
+
+func TestGuardCredentials_APIPathsWithoutAuthenticationSpendNothing(t *testing.T) {
+	cfg := config.Config{
+		RateLimit: config.RateLimitConfig{MaxKeys: 100, API: config.RateLimitGroupConfig{Enabled: true}},
+		API:       config.APIConfig{OpenAPI: config.OpenAPIConfig{Enabled: true}},
+	}
+	svcs, lims := gatedServices(t, cfg)
+	h := guardCredentials(buildAPIHandler(svcs, nil, cfg.API, "", testLogger()), cfg, lims, apiLimitedCode, nil)
+	send := func(method, path, authorization string) int {
+		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: "signed-in"})
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	burst := apiFailedCredentialRule().Burst
+	for i := range burst + 5 {
+		require.NotEqual(t, http.StatusTooManyRequests, send(http.MethodGet, "/api/docs", ""), "docs call %d", i+1)
+		require.NotEqual(t, http.StatusTooManyRequests, send(http.MethodGet, "/api/nope", ""), "unknown path call %d", i+1)
+	}
+
+	for i := range burst + 5 {
+		code := send(http.MethodPost, "/api"+orgv1connect.OrgServiceGetOrgProcedure, "Token forged")
+		if i < burst {
+			require.NotEqual(t, http.StatusTooManyRequests, code, "call %d", i+1)
+			continue
+		}
+		require.Equal(t, http.StatusTooManyRequests, code, "call %d", i+1)
+	}
+}
+
+func TestDeadlineExemptRPCs_WaitOnAThirdParty(t *testing.T) {
+	assert.ElementsMatch(t, []string{
+		resourceserverv1connect.ResourceServerServiceVerifyResourceServerProcedure,
+		projectv1connect.ProjectServiceCompleteProjectLogoUploadProcedure,
+	}, deadlineExemptRPCs())
 }

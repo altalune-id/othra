@@ -650,11 +650,30 @@ func TestWeb_EmailDayLimit(t *testing.T) {
 
 func TestWeb_BrokenLimiterFailsClosed(t *testing.T) {
 	f := newWebFixture(t)
-	f.web.WithLimits(layout.Limits{Limiter: brokenLimiter{}})
 	login := f.get(f.client, "/p/acme/login")
+	f.web.WithLimits(layout.Limits{Limiter: brokenLimiter{}})
 	page := f.submit(f.client, login, "/login", url.Values{"email": {"ana@example.com"}})
 	assert.Equal(t, http.StatusServiceUnavailable, page.status)
 	assert.Empty(t, f.users.issued)
+	assert.Equal(t, http.StatusServiceUnavailable, f.do(f.client, http.MethodGet, "/p/acme/login", nil).status, "a page view fails closed too")
+}
+
+func TestWeb_PageFloodFromOneIPIsRefusedBeforeTheProjectLookup(t *testing.T) {
+	f := newWebFixture(t)
+	f.web.WithLimits(layout.Limits{Limiter: memory.New(1000, memory.WithClock(ratelimittest.NewClock().Now))})
+	for i := range PageIPRule().Burst {
+		require.NotEqual(t, http.StatusTooManyRequests, f.do(f.client, http.MethodGet, "/p/acme/login", nil).status, "view %d", i+1)
+	}
+	resolves := f.issuers.resolves
+	for _, path := range []string{"/p/acme/login", "/p/beta/login", "/p/acme/login/verify", "/p/acme/terms", "/p/acme/login/sent",
+		"/p/acme/signed-out", "/p/acme/account/", "/p/acme/consent", "/p/acme/nope", "/p/unknown/login"} {
+		page := f.do(f.client, http.MethodGet, path, nil)
+		assert.Equal(t, http.StatusTooManyRequests, page.status, path)
+		assert.NotEmpty(t, page.header.Get("Retry-After"), path)
+	}
+	assert.Equal(t, resolves, f.issuers.resolves, "a refused view never looks up the project")
+	assert.NotEqual(t, http.StatusTooManyRequests, f.do(f.client, http.MethodGet, "/p/acme/oauth2/authorize", nil).status,
+		"authorize keeps its own per-project limit")
 }
 
 type brokenLimiter struct{}

@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/altalune-id/othra/internal/kernel/authz"
+	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/reqid"
 )
@@ -22,6 +23,7 @@ type InterceptorOptions struct {
 	CookieSecret []byte
 	Permissions  PermissionTable
 	Required     bool
+	Throttle     Throttle
 	Logger       *slog.Logger
 }
 
@@ -41,17 +43,22 @@ func Interceptor(o InterceptorOptions) connect.UnaryInterceptorFunc {
 				return next(ctx, req)
 			}
 			if cred.Kind == KindNone {
+				ratelimit.NoteFailedCredential(ctx)
 				log.DebugContext(ctx, "authn: malformed credential", "request_id", reqid.FromContext(ctx))
 				return nil, &UnauthorizedError{}
 			}
 			p, err := o.Chain.Authenticate(ctx, cred)
 			if err != nil {
+				ratelimit.NoteFailedCredential(ctx)
 				cause := err
 				if ue, ok := errors.AsType[*UnauthorizedError](err); ok {
 					cause = ue.Causes()
 				}
 				log.DebugContext(ctx, "authn: credential rejected", "request_id", reqid.FromContext(ctx), "cause", cause)
 				return nil, &UnauthorizedError{}
+			}
+			if err := o.Throttle.Admit(ctx, p); err != nil {
+				return nil, err
 			}
 			perms := o.Permissions[req.Spec().Procedure]
 			if len(perms) == 0 {

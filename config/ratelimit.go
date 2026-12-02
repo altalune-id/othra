@@ -9,11 +9,12 @@ const (
 	RateLimitDriverRedis  RateLimitDriver = "redis"
 )
 
-// RateLimitConfig configures Othra's own rate limiter: one shared driver and one switch per group; the auth group is on by default.
+// RateLimitConfig configures Othra's own rate limiter: one shared driver and one switch per group; auth and api are on by default.
 type RateLimitConfig struct {
 	Driver  RateLimitDriver      `yaml:"driver"  mapstructure:"driver"  validate:"oneof=memory redis"`
 	MaxKeys int                  `yaml:"maxKeys" mapstructure:"maxKeys"`
 	Auth    RateLimitGroupConfig `yaml:"auth"    mapstructure:"auth"`
+	API     RateLimitGroupConfig `yaml:"api"     mapstructure:"api"`
 }
 
 // RateLimitGroupConfig switches one group of limits on.
@@ -22,7 +23,7 @@ type RateLimitGroupConfig struct {
 }
 
 // AnyEnabled reports whether any group is on, so a driver is needed.
-func (c RateLimitConfig) AnyEnabled() bool { return c.Auth.Enabled }
+func (c RateLimitConfig) AnyEnabled() bool { return c.Auth.Enabled || c.API.Enabled }
 
 func (c *Config) validateRateLimit() error {
 	if c.RateLimit.Driver == RateLimitDriverMemory && c.RateLimit.MaxKeys < 1 {

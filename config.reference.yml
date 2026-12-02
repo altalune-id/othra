@@ -253,6 +253,9 @@ queue:
   enabled: false
 
 rateLimit:
+  api:
+    # env: OTHRA_RATE_LIMIT_API_ENABLED
+    enabled: true
   auth:
     # env: OTHRA_RATE_LIMIT_AUTH_ENABLED
     enabled: true

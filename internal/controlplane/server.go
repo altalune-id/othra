@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -45,6 +46,9 @@ type Options struct {
 	Authn            authn.InterceptorOptions
 	// Validator checks every request after authn; nil uses protovalidate's shared one.
 	Validator *Validator
+	// RequestDeadline cuts every call but the DeadlineExempt procedures; zero sets none.
+	RequestDeadline time.Duration
+	DeadlineExempt  []string
 }
 
 // Services are the domain services the controlplane exposes.
@@ -111,6 +115,8 @@ type Server struct {
 	OpenAPIBasicAuth *BasicAuth
 	authn            authn.InterceptorOptions
 	validator        *Validator
+	deadline         time.Duration
+	deadlineExempt   []string
 
 	unexpected apperror.UnexpectedFunc
 }
@@ -127,6 +133,8 @@ func New(svcs Services, unexpected apperror.UnexpectedFunc, opts Options) *Serve
 		OpenAPIBasicAuth: opts.OpenAPIBasicAuth,
 		authn:            opts.Authn,
 		validator:        opts.Validator,
+		deadline:         opts.RequestDeadline,
+		deadlineExempt:   opts.DeadlineExempt,
 		unexpected:       unexpected,
 	}
 	if svcs.Projects != nil {
@@ -242,6 +250,9 @@ func (s *Server) handlerOptions() []connect.HandlerOption {
 	}
 	if otel, err := OTel(nil, nil); err == nil && otel != nil {
 		ics = append(ics, otel)
+	}
+	if s.deadline > 0 {
+		ics = append(ics, requestDeadline(s.deadline, s.deadlineExempt))
 	}
 	ics = append(ics, Wrap(s.unexpected), authn.Interceptor(s.authn), tenantFromPrincipal(), s.validator.interceptor())
 	return []connect.HandlerOption{
