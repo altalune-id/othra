@@ -6,7 +6,7 @@ import (
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 )
 
-// IssueIPRules limit magic-link requests per client IP and project: 10 a minute and 50 an hour.
+// IssueIPRules limit magic-link requests per client IP across every project: 10 a minute and 50 an hour.
 func IssueIPRules() []ratelimit.Rule {
 	return []ratelimit.Rule{
 		{Name: "hosted-issue-ip-minute", Rate: 10, Per: time.Minute, Burst: 10},

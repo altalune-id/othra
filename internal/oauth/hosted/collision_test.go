@@ -6,11 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/federation"
+	"github.com/altalune-id/othra/internal/kernel/ratelimit/memory"
+	"github.com/altalune-id/othra/internal/web/layout"
 )
 
 func (f *webFixture) collideAtCallback(c *http.Client) hostedPage {
@@ -103,6 +106,21 @@ func TestCollision_EmailLinkOff(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, got.status, got.body)
 	assert.Contains(t, got.body, string(apperror.CodeSignInUpstreamEmailTaken))
 	assert.Empty(t, f.users.issued)
+}
+
+// a collision mails a link, so it spends the same per-IP send limit as the login form, across every project.
+func TestCollision_SendCountsAgainstTheIPLimit(t *testing.T) {
+	f, fed := newFederationFixture(t)
+	fed.collide = true
+	f.web.WithLimits(layout.Limits{Limiter: memory.New(1000)})
+	for range 10 {
+		login := f.get(f.client, "/p/beta/login?add=1")
+		page := f.submit(f.client, login, "/login", url.Values{"email": {"x" + uuid.NewString() + "@example.com"}})
+		require.Equal(t, http.StatusSeeOther, page.status)
+	}
+	got := f.collideAtCallback(f.client)
+	assert.Equal(t, http.StatusTooManyRequests, got.status, "the 11th send in a minute from one IP")
+	assert.Len(t, f.users.issued, 10, "the collision mailed nothing")
 }
 
 func TestCollision_IssueFailure(t *testing.T) {

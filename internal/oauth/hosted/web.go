@@ -206,16 +206,27 @@ func (h *Web) consoleSignIn() string { return layout.Path(h.cfg.BasePath, "/logi
 
 // SECURITY: a form is only handled after its CSRF token and its per-IP limit pass.
 func (h *Web) guard(w http.ResponseWriter, r *http.Request, s *site, form string, rules ...ratelimit.Rule) bool {
+	return h.csrfOK(w, r, s, form) && h.allowIP(w, r, s, rules...)
+}
+
+func (h *Web) csrfOK(w http.ResponseWriter, r *http.Request, s *site, form string) bool {
 	if err := h.csrf.Check(r, s.issuer.PublicID, form); err != nil {
 		h.formExpired(w, r, s)
 		return false
 	}
-	return h.allowIP(w, r, s, rules...)
+	return true
+}
+
+func (h *Web) ipSubject(r *http.Request) string {
+	return ratelimit.IPSubject(layout.ClientIP(r, h.limits.TrustedProxyHops))
 }
 
 func (h *Web) allowIP(w http.ResponseWriter, r *http.Request, s *site, rules ...ratelimit.Rule) bool {
-	ip := ratelimit.IPSubject(layout.ClientIP(r, h.limits.TrustedProxyHops))
-	if err := h.allow(r, ratelimit.ProjectSubject(s.issuer.ProjectID, ip), rules...); err != nil {
+	return h.allowSubject(w, r, s, ratelimit.ProjectSubject(s.issuer.ProjectID, h.ipSubject(r)), rules...)
+}
+
+func (h *Web) allowSubject(w http.ResponseWriter, r *http.Request, s *site, subject string, rules ...ratelimit.Rule) bool {
+	if err := h.allow(r, subject, rules...); err != nil {
 		h.limited(w, r, s, err)
 		return false
 	}
@@ -293,7 +304,7 @@ func (h *Web) renderPicker(w http.ResponseWriter, r *http.Request, s *site, b *B
 }
 
 func (h *Web) issue(w http.ResponseWriter, r *http.Request, s *site) {
-	if !h.guard(w, r, s, "login", IssueIPRules()...) {
+	if !h.guard(w, r, s, "login") {
 		return
 	}
 	returnTo := h.returnTo(s, r.PostFormValue("return_to"))
@@ -323,10 +334,13 @@ func (h *Web) issue(w http.ResponseWriter, r *http.Request, s *site) {
 	h.toPage(w, r, s, pageSent, backTo(returnTo))
 }
 
-// SECURITY: the per-email limit runs after the cooldown, so a cooled-down request spends nothing; both answer as sent.
+// SECURITY: the per-IP limit counts across every project; the per-email one runs after the cooldown and answers as sent.
 func (h *Web) sendLink(
 	w http.ResponseWriter, r *http.Request, s *site, email, returnTo string, pending *pendingLink,
 ) (Link, bool) {
+	if !h.allowSubject(w, r, s, h.ipSubject(r), IssueIPRules()...) {
+		return Link{}, false
+	}
 	var raw []byte
 	if pending != nil {
 		var err error
@@ -380,7 +394,7 @@ func (h *Web) compose(r *http.Request, s *site, l Link, client string, pending *
 	}
 	from := h.cfg.MailFrom
 	if addr, err := mail.ParseAddress(from); err == nil {
-		from = (&mail.Address{Name: s.name, Address: addr.Address}).String()
+		from = (&mail.Address{Name: cmp.Or(addr.Name, "Othra"), Address: addr.Address}).String()
 	}
 	return mailer.Message{
 		To: l.Email, From: from, ReplyTo: s.issuer.SupportEmail, Subject: views.MailSubject(r.Context(), m),
@@ -403,7 +417,7 @@ func (h *Web) sent(w http.ResponseWriter, r *http.Request, s *site) {
 }
 
 func (h *Web) resend(w http.ResponseWriter, r *http.Request, s *site) {
-	if !h.guard(w, r, s, "resend", IssueIPRules()...) {
+	if !h.guard(w, r, s, "resend") {
 		return
 	}
 	returnTo := h.returnTo(s, r.PostFormValue("return_to"))

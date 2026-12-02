@@ -11,7 +11,7 @@ import (
 // Key namespaces subject under the rule's name, so every store keys the same way.
 func Key(r Rule, subject string) string { return r.Name + ":" + subject }
 
-// ProjectSubject scopes subject to one project, so a limit in one project never locks the same IP or email out of another.
+// ProjectSubject scopes subject to one project, so a rule keyed by it counts each project apart.
 func ProjectSubject(projectID uuid.UUID, subject string) string {
 	return "project:" + projectID.String() + ":" + subject
 }
