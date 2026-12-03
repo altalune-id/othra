@@ -62,7 +62,7 @@ func (h *Web) introspect(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Pragma", "no-cache")
 	issuer := project.IssuerURL(h.cfg.PublicBase, e.issuer.Handle)
-	if !h.allow(w, r, e, IntrospectIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.TrustedProxyHops))) {
+	if !h.allow(w, r, e, IntrospectIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops))) {
 		return
 	}
 	form, err := postForm(w, r)

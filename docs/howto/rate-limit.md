@@ -7,7 +7,7 @@ The `internal/kernel/ratelimit` feature is generic: a `Rule` (GCRA: `Rate` calls
 ## Plan
 
 - [ ] **Does it belong in the `auth` group?** A pre-sign-in form does. An API or MCP call belongs in the `api` group. Something else is a new group with its own switch, `rateLimit.<group>.enabled`.
-- [ ] **Subject.** Per client IP (`ratelimit.IPSubject(layout.ClientIP(r, hops))`), per email (`ratelimit.EmailSubject`, a SHA-256, so no key holds an address), or both. Count the IP first.
+- [ ] **Subject.** Per client IP (`ratelimit.IPSubject(layout.ClientIP(r, header, hops))`), per email (`ratelimit.EmailSubject`, a SHA-256, so no key holds an address), or both. Count the IP first.
 - [ ] **Numbers.** `Rate`, `Per`, `Burst`, written in the rule's doc comment ("60 an hour per IP").
 - [ ] **Failures only or every call.** Login counts every attempt per IP and clears the email key on success (`ForgetEmail`), so only failures stay counted per email.
 - [ ] **No enumeration.** A known and an unknown email get the same status, body and headers, with the limiter on or off.
@@ -42,7 +42,7 @@ The `internal/kernel/ratelimit` feature is generic: a `Rule` (GCRA: `Rate` calls
 
    `layout.WriteLimited` answers 429 with `Retry-After` and a generic message, or 503 and reports the error once. A JSON caller of `/login` gets `AUT003` with `retry_after` (`layout.RateLimitedError.ToAppError`).
 
-3. **A new page** gets `layout.Limits` in its options from `authLimits(cfg, svcs)` in `buildRoutes` (`internal/boot/http.go`). It carries the auth group's limiter and `http.trustedProxyHops`.
+3. **A new page** gets `layout.Limits` in its options from `authLimits(cfg, svcs)` in `buildRoutes` (`internal/boot/http.go`). It carries the auth group's limiter, `http.clientIPHeader` and `http.trustedProxyHops`.
 4. **Tests** in the page's `web_limits_test.go`, with the memory store (`memory.New(10_000)`) for "on" and `ratelimit.Disabled()` (or the zero `layout.Limits`) for "off": limited after `Burst` calls with 429 and `Retry-After`; per email across IPs and per IP across emails where both apply; a broken limiter gives 503 (fail closed); a group that is off never limits; known and unknown emails get identical answers.
 
 ## Build: a new group

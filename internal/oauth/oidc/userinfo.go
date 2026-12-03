@@ -44,7 +44,7 @@ func (h *Web) userinfo(w http.ResponseWriter, r *http.Request) {
 		bearerFail(w, realm, http.StatusUnauthorized, "invalid_token")
 		return
 	}
-	if !h.allow(w, r, e, UserinfoIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.TrustedProxyHops))) {
+	if !h.allow(w, r, e, UserinfoIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops))) {
 		return
 	}
 	token, status, code := bearer(w, r)

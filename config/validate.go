@@ -26,6 +26,7 @@ func newValidator() *validator.Validate {
 	for tag, fn := range map[string]validator.Func{
 		"mail_address": func(fl validator.FieldLevel) bool { return isMailAddress(fl.Field().String()) },
 		"secret":       func(fl validator.FieldLevel) bool { return len(fl.Field().String()) >= minSecretLen },
+		"header_name":  func(fl validator.FieldLevel) bool { return isHeaderName(fl.Field().String()) },
 	} {
 		if err := v.RegisterValidation(tag, fn); err != nil {
 			panic(err)
@@ -37,6 +38,19 @@ func newValidator() *validator.Validate {
 func isMailAddress(s string) bool {
 	_, err := mail.ParseAddress(s)
 	return err == nil
+}
+
+// RFC 9110 Section 5.1: a field name is a token.
+func isHeaderName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c > 0x7e || c <= ' ' || strings.ContainsRune(`"(),/:;<=>?@[\]{}`, c) {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Config) validateTags() error {
@@ -91,6 +105,8 @@ func tagReason(fe validator.FieldError) string {
 		return "must be a date as " + param
 	case "mail_address":
 		return "must be an email address, optionally with a name: Name <addr@example.com>"
+	case "header_name":
+		return "must be an HTTP header name, such as X-Real-Ip"
 	case "secret":
 		return fmt.Sprintf("must be at least %d characters; %s", minSecretLen, generateHint)
 	default:

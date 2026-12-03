@@ -33,7 +33,7 @@ func (h *Web) revoke(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, invalidClient)
 		return
 	}
-	if !h.allow(w, r, e, RevokeIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.TrustedProxyHops))) {
+	if !h.allow(w, r, e, RevokeIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops))) {
 		return
 	}
 	form, err := postForm(w, r)

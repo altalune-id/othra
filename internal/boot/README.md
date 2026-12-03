@@ -702,8 +702,8 @@ which allows every call.
   (503), and `/readyz` reports not ready while Redis does not answer.
 - **Per instance:** the memory store counts on one replica only. With several replicas, limit at the
   edge or use `driver: redis` to share the limits across servers.
-- **Where (auth group):** `buildRoutes` hands one `layout.Limits` (the auth limiter and
-  `http.trustedProxyHops`) to the login page and the invite pages. `POST /login` counts every attempt per
+- **Where (auth group):** `buildRoutes` hands one `layout.Limits` (the auth limiter,
+  `http.clientIPHeader` and `http.trustedProxyHops`) to the login page and the invite pages. `POST /login` counts every attempt per
   client IP (60 per 15 minutes) and failed attempts per email hash (10 per 15 minutes, 5 at once; a
   success clears it). The invite link and page count 60 an hour per IP; invite join and accept, 20
   an hour per IP. A refused form answers 429 with `Retry-After` and a generic message (JSON
@@ -744,6 +744,10 @@ which allows every call.
   - `0` (default): no proxy, Othra faces the internet.
   - `1`: one proxy, e.g. Cloudflare only, or nginx only (`proxy_add_x_forwarded_for`).
   - `2`: two proxies, e.g. Cloudflare in front of nginx.
+
+  When `http.clientIPHeader` (env `OTHRA_HTTP_CLIENT_IP_HEADER`) names a header, such as `X-Real-Ip`
+  on Railway, a parseable IP in its first value wins over both; otherwise the rules above apply.
+  Set it only when the edge overwrites that header on every request, or a client picks its own key.
 
   **The origin must accept traffic only from the trusted proxies** (a firewall, or Cloudflare's
   IP ranges only); a client that reaches Othra directly can write any `X-Forwarded-For` it likes.

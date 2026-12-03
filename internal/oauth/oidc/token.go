@@ -139,7 +139,7 @@ func (h *Web) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, invalidClient)
 		return
 	}
-	ip := ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.TrustedProxyHops))
+	ip := ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops))
 	if !isInProcess(r.Context()) && !h.allow(w, r, e, TokenIPRule(), ip) {
 		return
 	}
@@ -242,7 +242,7 @@ func (h *Web) authenticate(req *tokenRequest) (*client.Client, bool) {
 		return nil, h.clientFail(req)
 	}
 	// SECURITY: keyed by a registered client_id only, so made-up ids can't fill the limiter's keys.
-	subject := ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.TrustedProxyHops)) + ":client:" + c.PublicID
+	subject := ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops)) + ":client:" + c.PublicID
 	if !isInProcess(r.Context()) && !h.allow(req.w, r, req.e, TokenClientRule(), subject) {
 		return nil, false
 	}

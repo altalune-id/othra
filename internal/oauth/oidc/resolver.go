@@ -29,6 +29,7 @@ type Resolver struct {
 	publicBase string
 	unexpected apperror.UnexpectedFunc
 	limiter    ratelimit.Limiter
+	ipHeader   string
 	hops       int
 	cache      *issuerCache
 	now        func() time.Time
@@ -44,9 +45,9 @@ func NewResolver(issuers Issuers, keys Publisher, cimd CIMDAdmissions, publicBas
 	}
 }
 
-// WithLimiter limits cache-missing lookups per client IP, read through trustedHops proxies.
-func (s *Resolver) WithLimiter(l ratelimit.Limiter, trustedHops int) *Resolver {
-	s.limiter, s.hops = l, trustedHops
+// WithLimiter limits cache-missing lookups per client IP, read from ipHeader or through trustedHops proxies.
+func (s *Resolver) WithLimiter(l ratelimit.Limiter, ipHeader string, trustedHops int) *Resolver {
+	s.limiter, s.ipHeader, s.hops = l, ipHeader, trustedHops
 	return s
 }
 
@@ -119,7 +120,7 @@ func (s *Resolver) load(ctx context.Context, handle string) (*issuerEntry, error
 // SECURITY: a broken limiter lets lookups through, so a Redis outage never takes every issuer's keys offline.
 func (s *Resolver) limited(r *http.Request) (int, bool) {
 	rule := LookupIPRule()
-	res, err := s.limiter.Allow(r.Context(), ratelimit.Key(rule, ratelimit.IPSubject(layout.ClientIP(r, s.hops))), rule)
+	res, err := s.limiter.Allow(r.Context(), ratelimit.Key(rule, ratelimit.IPSubject(layout.ClientIP(r, s.ipHeader, s.hops))), rule)
 	if err != nil {
 		if s.unexpected != nil {
 			_ = s.unexpected(r.Context(), "oidc: rate limit", err)

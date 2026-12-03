@@ -124,9 +124,10 @@ func TestAuthLimits(t *testing.T) {
 	assert.Zero(t, l.TrustedProxyHops)
 
 	m := memory.New(1)
-	l = authLimits(config.Config{HTTP: config.HTTPConfig{TrustedProxyHops: 2}}, &Services{AuthLimiter: m})
+	l = authLimits(config.Config{HTTP: config.HTTPConfig{TrustedProxyHops: 2, ClientIPHeader: "X-Real-Ip"}}, &Services{AuthLimiter: m})
 	assert.Same(t, m, l.Limiter)
 	assert.Equal(t, 2, l.TrustedProxyHops)
+	assert.Equal(t, "X-Real-Ip", l.ClientIPHeader)
 }
 
 func TestBuildLimiters_APIGroup(t *testing.T) {
@@ -167,6 +168,29 @@ func TestGuardCredentials_ForgedFloodOnMCPIsRefusedBeforeAuthentication(t *testi
 		require.Equal(t, http.StatusTooManyRequests, rec.Code, "call %d", i+1)
 		require.NotEmpty(t, rec.Header().Get("Retry-After"))
 	}
+}
+
+func TestGuardCredentials_KeysOnTheClientIPHeader(t *testing.T) {
+	cfg := config.Config{
+		HTTP:      config.HTTPConfig{ClientIPHeader: "X-Real-Ip"},
+		RateLimit: config.RateLimitConfig{MaxKeys: 100, API: config.RateLimitGroupConfig{Enabled: true}},
+	}
+	svcs, lims := gatedServices(t, cfg)
+	h := guardCredentials(buildMCPHandler(buildMCPServer(config.MCPConfig{Enabled: true}, svcs, nil), svcs, tokens.Resource{}, nil), cfg, lims, mcpLimitedCode, nil)
+	send := func(ip string) int {
+		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		req.Header.Set("Authorization", "Token forged")
+		req.Header.Set("X-Real-Ip", ip)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	for range apiFailedCredentialRule().Burst {
+		require.Equal(t, http.StatusUnauthorized, send("198.51.100.1"))
+	}
+	require.Equal(t, http.StatusTooManyRequests, send("198.51.100.1"))
+	assert.Equal(t, http.StatusUnauthorized, send("198.51.100.2"), "another client behind the same edge has its own bucket")
 }
 
 func TestGuardCredentials_OffPassesThrough(t *testing.T) {

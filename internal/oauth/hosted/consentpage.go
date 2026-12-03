@@ -145,7 +145,7 @@ func (h *Web) answerConsent(w http.ResponseWriter, r *http.Request, s *site) {
 	}
 	err = h.oauth.Consents.Grant(r.Context(), s.project(), consent.GrantRequest{
 		Key: req.consentKey(a), Scopes: req.scopes, Allowed: req.allowedScopes(),
-		IP: layout.ClientIP(r, h.limits.TrustedProxyHops), UserAgent: userAgent(r),
+		IP: layout.ClientIP(r, h.limits.ClientIPHeader, h.limits.TrustedProxyHops), UserAgent: userAgent(r),
 	})
 	if err != nil {
 		h.fail(w, r, s, "hosted: grant consent", err)

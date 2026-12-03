@@ -19,12 +19,13 @@ const LimiterDown = "Sign-in is temporarily unavailable. Try again in a moment."
 // Limits rate limits the pre-sign-in forms by client IP and email; the zero value limits nothing.
 type Limits struct {
 	Limiter          ratelimit.Limiter
+	ClientIPHeader   string
 	TrustedProxyHops int
 }
 
 // LimitIP counts r against rule by its client IP: a *RateLimitedError when over, or the limiter's own error.
 func (l Limits) LimitIP(r *http.Request, rule ratelimit.Rule) error {
-	return l.Allow(r.Context(), ratelimit.Key(rule, ratelimit.IPSubject(ClientIP(r, l.TrustedProxyHops))), rule)
+	return l.Allow(r.Context(), ratelimit.Key(rule, ratelimit.IPSubject(ClientIP(r, l.ClientIPHeader, l.TrustedProxyHops))), rule)
 }
 
 // LimitEmail counts one attempt for email against rule; the key holds a hash, not the email.
