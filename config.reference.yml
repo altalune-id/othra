@@ -96,6 +96,8 @@ http:
   basePath: ""
   # env: OTHRA_HTTP_BASE_URL
   baseURL: ""
+  # env: OTHRA_HTTP_CLIENT_IP_HEADER
+  clientIPHeader: ""
   # env: OTHRA_HTTP_COOKIE_SECURE
   cookieSecure: true
   # [secret] env: OTHRA_HTTP_STATE_SECRET

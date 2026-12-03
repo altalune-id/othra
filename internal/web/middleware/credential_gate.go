@@ -13,11 +13,12 @@ import (
 
 // CredentialGate charges each credentialed request per client IP. SECURITY: refunded unless authn noted a failure or the client hung up.
 type CredentialGate struct {
-	Limiter ratelimit.Refunder
-	Rule    ratelimit.Rule
-	Hops    int
-	Code    string
-	Log     *slog.Logger
+	Limiter        ratelimit.Refunder
+	Rule           ratelimit.Rule
+	ClientIPHeader string
+	Hops           int
+	Code           string
+	Log            *slog.Logger
 }
 
 // Wrap guards next; a nil Limiter passes every request through.
@@ -35,7 +36,7 @@ func (g CredentialGate) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		ctx := r.Context()
-		key := ratelimit.Key(g.Rule, ratelimit.IPSubject(layout.ClientIP(r, g.Hops)))
+		key := ratelimit.Key(g.Rule, ratelimit.IPSubject(layout.ClientIP(r, g.ClientIPHeader, g.Hops)))
 		res, err := g.Limiter.Allow(ctx, key, g.Rule)
 		if err != nil {
 			log.ErrorContext(ctx, "ratelimit: credential gate", "rule", g.Rule.Name, "err", err)

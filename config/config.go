@@ -84,6 +84,8 @@ type HTTPConfig struct {
 	StateSecret  string `yaml:"stateSecret"  mapstructure:"stateSecret"  awareness:"secret" validate:"omitempty,secret"`
 	// TrustedProxyHops is how many proxies that append to X-Forwarded-For sit in front of Othra; 0 keys on RemoteAddr.
 	TrustedProxyHops int `yaml:"trustedProxyHops" mapstructure:"trustedProxyHops" validate:"gte=0"`
+	// ClientIPHeader names a header the edge overwrites with the client IP (X-Real-Ip on Railway); empty uses trustedProxyHops.
+	ClientIPHeader string `yaml:"clientIPHeader" mapstructure:"clientIPHeader" validate:"omitempty,header_name"`
 }
 
 // APIConfig configures the Connect-RPC controlplane.

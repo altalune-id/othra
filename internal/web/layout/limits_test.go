@@ -70,6 +70,16 @@ func TestLimits_KeysByClientIPAndEmailHash(t *testing.T) {
 	}, rec.keys)
 }
 
+func TestLimits_KeysByClientIPHeader(t *testing.T) {
+	rec := &recordingLimiter{}
+	l := Limits{Limiter: rec, ClientIPHeader: "X-Real-Ip", TrustedProxyHops: 1}
+	r := httptest.NewRequest(http.MethodPost, "/login", nil)
+	r.Header.Set("X-Forwarded-For", "203.0.113.9")
+	r.Header.Set("X-Real-Ip", "198.51.100.20")
+	require.NoError(t, l.LimitIP(r, ipRule))
+	assert.Equal(t, []string{"login-ip:ip:198.51.100.20"}, rec.keys)
+}
+
 func TestLimits_OverTheLimit(t *testing.T) {
 	l, _ := memoryLimits(t)
 	rule := emailRule

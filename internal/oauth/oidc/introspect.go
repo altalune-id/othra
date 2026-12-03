@@ -12,7 +12,6 @@ import (
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/pat"
 	"github.com/altalune-id/othra/internal/project"
-	"github.com/altalune-id/othra/internal/web/layout"
 )
 
 const introspectPath = "/oauth2/introspect"
@@ -62,7 +61,7 @@ func (h *Web) introspect(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Pragma", "no-cache")
 	issuer := project.IssuerURL(h.cfg.PublicBase, e.issuer.Handle)
-	if !h.allow(w, r, e, IntrospectIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.TrustedProxyHops))) {
+	if !h.allow(w, r, e, IntrospectIPRule(), ratelimit.IPSubject(h.tokens.Limits.ClientIP(r))) {
 		return
 	}
 	form, err := postForm(w, r)

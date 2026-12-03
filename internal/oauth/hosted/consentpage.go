@@ -11,7 +11,6 @@ import (
 	"github.com/altalune-id/othra/internal/oauth/hosted/views"
 	"github.com/altalune-id/othra/internal/oauth/redirecturi"
 	"github.com/altalune-id/othra/internal/web/i18n"
-	"github.com/altalune-id/othra/internal/web/layout"
 )
 
 const pageConsent page = "/consent"
@@ -145,7 +144,7 @@ func (h *Web) answerConsent(w http.ResponseWriter, r *http.Request, s *site) {
 	}
 	err = h.oauth.Consents.Grant(r.Context(), s.project(), consent.GrantRequest{
 		Key: req.consentKey(a), Scopes: req.scopes, Allowed: req.allowedScopes(),
-		IP: layout.ClientIP(r, h.limits.TrustedProxyHops), UserAgent: userAgent(r),
+		IP: h.limits.ClientIP(r), UserAgent: userAgent(r),
 	})
 	if err != nil {
 		h.fail(w, r, s, "hosted: grant consent", err)

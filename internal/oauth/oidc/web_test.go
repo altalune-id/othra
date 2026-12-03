@@ -345,7 +345,7 @@ func TestIssuerCache_AHandleChangeDropsTheOldHandle(t *testing.T) {
 func TestLookupsAreRateLimitedPerClient(t *testing.T) {
 	f := newFixture(t, "")
 	lim := &limiter{allow: false}
-	f.resolver.WithLimiter(lim, 0)
+	f.resolver.WithLimiter(lim, "", 0)
 
 	rec := f.do(t, http.MethodGet, "/p/acme-web/oauth2/jwks.json")
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
@@ -401,14 +401,14 @@ func TestResolver_ResolveForPages(t *testing.T) {
 	}
 
 	f.resolver.Forget(f.acme.ProjectID)
-	f.resolver.WithLimiter(&limiter{allow: false}, 0)
+	f.resolver.WithLimiter(&limiter{allow: false}, "", 0)
 	_, err = f.resolver.Resolve(req("acme-web"))
 	limited, ok := errors.AsType[*oidc.LookupLimitedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 2, limited.RetryAfter)
 	assert.NotEmpty(t, limited.Error())
 
-	f.resolver.WithLimiter(&limiter{allow: true}, 0)
+	f.resolver.WithLimiter(&limiter{allow: true}, "", 0)
 	f.issuers.err = errors.New("db down")
 	_, err = f.resolver.Resolve(req("acme-web"))
 	require.Error(t, err)

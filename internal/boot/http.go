@@ -204,7 +204,7 @@ func buildIssuerRoutes(
 		return nil, nil
 	}
 	kit := pageKit(cfg, log, unexpected)
-	resolver := svcs.IssuerResolver.WithLimiter(svcs.AuthLimiter, cfg.HTTP.TrustedProxyHops)
+	resolver := svcs.IssuerResolver.WithLimiter(svcs.AuthLimiter, cfg.HTTP.ClientIPHeader, cfg.HTTP.TrustedProxyHops)
 	issuers := oidc.NewWeb(resolver, kit, oidc.Config{
 		PublicBase: publicBase(cfg.HTTP),
 		BasePath:   cfg.HTTP.BasePath,
@@ -329,7 +329,7 @@ func notFoundPage(kit layout.Kit) http.Handler {
 }
 
 func authLimits(cfg config.Config, svcs *Services) layout.Limits {
-	return layout.Limits{Limiter: svcs.AuthLimiter, TrustedProxyHops: cfg.HTTP.TrustedProxyHops}
+	return layout.Limits{Limiter: svcs.AuthLimiter, ClientIPHeader: cfg.HTTP.ClientIPHeader, TrustedProxyHops: cfg.HTTP.TrustedProxyHops}
 }
 
 func consentData(cfg config.Config) layout.ConsentData {

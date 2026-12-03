@@ -143,6 +143,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("rateLimit.auth.enabled", true)
 	v.SetDefault("rateLimit.api.enabled", true)
 	v.SetDefault("http.trustedProxyHops", 0)
+	v.SetDefault("http.clientIPHeader", "")
 	v.SetDefault("redis.keyPrefix", "othra:")
 	v.SetDefault("redis.maxConnections", 10)
 	v.SetDefault("redis.minIdleConnections", 0)
