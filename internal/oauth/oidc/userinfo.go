@@ -11,7 +11,6 @@ import (
 	"github.com/altalune-id/othra/internal/grant"
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/project"
-	"github.com/altalune-id/othra/internal/web/layout"
 )
 
 // UserinfoIPRule limits userinfo requests per client IP in a project: 300 a minute, 100 at once.
@@ -44,7 +43,7 @@ func (h *Web) userinfo(w http.ResponseWriter, r *http.Request) {
 		bearerFail(w, realm, http.StatusUnauthorized, "invalid_token")
 		return
 	}
-	if !h.allow(w, r, e, UserinfoIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops))) {
+	if !h.allow(w, r, e, UserinfoIPRule(), ratelimit.IPSubject(h.tokens.Limits.ClientIP(r))) {
 		return
 	}
 	token, status, code := bearer(w, r)

@@ -230,7 +230,7 @@ func (h *Web) csrfOK(w http.ResponseWriter, r *http.Request, s *site, form strin
 }
 
 func (h *Web) ipSubject(r *http.Request) string {
-	return ratelimit.IPSubject(layout.ClientIP(r, h.limits.ClientIPHeader, h.limits.TrustedProxyHops))
+	return ratelimit.IPSubject(h.limits.ClientIP(r))
 }
 
 func (h *Web) allowIP(w http.ResponseWriter, r *http.Request, s *site, rules ...ratelimit.Rule) bool {
@@ -375,7 +375,7 @@ func (h *Web) sendLink(
 	}
 	client := h.pending(r, s, returnTo).registeredName()
 	l, _, err := h.users.IssueLink(r.Context(), IssueRequest{
-		Project: s.project(), Email: email, ReturnTo: returnTo, IP: layout.ClientIP(r, h.limits.ClientIPHeader, h.limits.TrustedProxyHops),
+		Project: s.project(), Email: email, ReturnTo: returnTo, IP: h.limits.ClientIP(r),
 		Compose: func(l Link) (mailer.Message, error) {
 			return h.compose(r, s, l, client, pending)
 		},
@@ -477,7 +477,7 @@ func (h *Web) redeem(w http.ResponseWriter, r *http.Request, s *site) {
 	}
 	got, err := h.users.Redeem(r.Context(), RedeemRequest{
 		Project: s.project(), Token: h.cookies.link(r), BrowserSecret: h.cookies.browser(r),
-		IP: layout.ClientIP(r, h.limits.ClientIPHeader, h.limits.TrustedProxyHops), UserAgent: userAgent(r), Confirm: h.confirmPending(r, s),
+		IP: h.limits.ClientIP(r), UserAgent: userAgent(r), Confirm: h.confirmPending(r, s),
 	})
 	switch codeOf(err) {
 	case apperror.CodeSignInUpstreamLinkedElsewhere:
@@ -654,7 +654,7 @@ func (h *Web) acceptTerms(w http.ResponseWriter, r *http.Request, s *site) {
 	}
 	err = h.users.AcceptTerms(r.Context(), TermsAcceptance{
 		Project: s.project(), BrowserSecret: secret, UserSession: userSession, Seen: seenVersion(r),
-		IP: layout.ClientIP(r, h.limits.ClientIPHeader, h.limits.TrustedProxyHops), UserAgent: userAgent(r),
+		IP: h.limits.ClientIP(r), UserAgent: userAgent(r),
 	})
 	if errors.Is(err, ErrTermsChanged) {
 		h.toPage(w, r, s, pageTerms, backTo(returnTo))

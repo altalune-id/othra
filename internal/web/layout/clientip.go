@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// ClientIP is the rate limit key: IPv4 or an IPv6 /64. SECURITY: the header (set it only when the edge overwrites it), else the trustedHops-th X-Forwarded-For entry from the right, else RemoteAddr.
+// ClientIP is the rate limit key (IPv6 /64). SECURITY: header only if the edge overwrites it, else trustedHops XFF, else RemoteAddr.
 func ClientIP(r *http.Request, header string, trustedHops int) string {
 	if header != "" {
 		if ip, ok := parseIP(strings.TrimSpace(r.Header.Get(header))); ok {

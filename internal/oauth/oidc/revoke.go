@@ -7,7 +7,6 @@ import (
 	"github.com/altalune-id/othra/internal/grant"
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/project"
-	"github.com/altalune-id/othra/internal/web/layout"
 )
 
 // RevokeIPRule limits revocation requests per client IP in a project: 60 a minute, 30 at once.
@@ -33,7 +32,7 @@ func (h *Web) revoke(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, invalidClient)
 		return
 	}
-	if !h.allow(w, r, e, RevokeIPRule(), ratelimit.IPSubject(layout.ClientIP(r, h.tokens.Limits.ClientIPHeader, h.tokens.Limits.TrustedProxyHops))) {
+	if !h.allow(w, r, e, RevokeIPRule(), ratelimit.IPSubject(h.tokens.Limits.ClientIP(r))) {
 		return
 	}
 	form, err := postForm(w, r)

@@ -23,9 +23,14 @@ type Limits struct {
 	TrustedProxyHops int
 }
 
+// ClientIP is r's rate limit key under these settings.
+func (l Limits) ClientIP(r *http.Request) string {
+	return ClientIP(r, l.ClientIPHeader, l.TrustedProxyHops)
+}
+
 // LimitIP counts r against rule by its client IP: a *RateLimitedError when over, or the limiter's own error.
 func (l Limits) LimitIP(r *http.Request, rule ratelimit.Rule) error {
-	return l.Allow(r.Context(), ratelimit.Key(rule, ratelimit.IPSubject(ClientIP(r, l.ClientIPHeader, l.TrustedProxyHops))), rule)
+	return l.Allow(r.Context(), ratelimit.Key(rule, ratelimit.IPSubject(l.ClientIP(r))), rule)
 }
 
 // LimitEmail counts one attempt for email against rule; the key holds a hash, not the email.
