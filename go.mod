@@ -9,8 +9,8 @@ require (
 	connectrpc.com/otelconnect v0.12.0
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/a-h/templ v0.3.1070
-	github.com/altalune-id/oauthrs v0.0.0-20261029144925-8224910d77ab
-	github.com/altalune-id/oidcrp v0.0.0-20261029144913-4aba8f3cfe7b
+	github.com/altalune-id/oauthrs v0.1.0
+	github.com/altalune-id/oidcrp v0.1.0
 	github.com/aws/aws-sdk-go-v2 v1.47.4
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.10
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.5
