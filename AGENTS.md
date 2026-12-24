@@ -4,7 +4,7 @@ Rules for anyone changing Othra, people and coding agents alike. `CLAUDE.md` is 
 
 Othra is one Go binary (module `github.com/altalune-id/othra`) that serves an API (Connect RPC), an MCP server, a CLI and a web console. The UI lives in the pnpm workspace under `ui/` (the packages are listed in `pnpm-workspace.yaml`) and is embedded into the binary, except `ui/marketing`, which deploys on its own.
 
-Setup: see [README.md](README.md). Architecture: [docs/architecture](docs/architecture/README.md).
+Setup: see [CONTRIBUTING.md](CONTRIBUTING.md#dev-setup). Architecture: [docs/architecture](docs/architecture/README.md).
 
 ## Before you change anything
 

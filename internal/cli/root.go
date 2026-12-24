@@ -26,6 +26,7 @@ import (
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/boot"
 	"github.com/altalune-id/othra/internal/enduser"
+	"github.com/altalune-id/othra/internal/health"
 	"github.com/altalune-id/othra/internal/keys"
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/org/invite"
@@ -155,7 +156,11 @@ func NewRootCmd(bootServer ServerBootFn, bootClient ClientBootFn) *cobra.Command
 	authCmd := auth.NewCmd(sessionProfiles{}, authClientFn(bootClient), authSessionClientFn(bootClient))
 	markClientTree(authCmd)
 
+	healthzCmd := health.NewHealthzCmd(listenAddr)
+	markClientTree(healthzCmd)
+
 	root.AddCommand(
+		healthzCmd,
 		newServeCmd(bootServer),
 		newMCPCmd(bootServer),
 		markOperator(newAdminCmd(bootServer)),
@@ -185,6 +190,13 @@ func configFromCtx(ctx context.Context) *config.Config {
 		return nil
 	}
 	return rt.cfg
+}
+
+func listenAddr(cmd *cobra.Command) string {
+	if cfg := configFromCtx(cmd.Context()); cfg != nil {
+		return cfg.HTTP.Addr
+	}
+	return ""
 }
 
 func connectClient(cmd *cobra.Command, bootClient ClientBootFn) (*apiclient.Client, error) {

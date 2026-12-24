@@ -1,237 +1,160 @@
+<div align="center">
+
+<img src="internal/web/static/altalune-logo.png" width="72" alt="Altalune logo">
+
 # Othra
 
-Othra is Altalune's identity provider: a multi-tenant OAuth 2.1 / OpenID Connect authorization server. Every project gets its own issuer at `/p/<handle>`, with its own end users, branding and upstream IdPs. It is one Go binary that serves:
+[![CI](https://github.com/altalune-id/othra/actions/workflows/ci.yml/badge.svg)](https://github.com/altalune-id/othra/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/altalune-id/othra/actions/workflows/codeql.yml/badge.svg)](https://github.com/altalune-id/othra/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/altalune-id/othra?sort=semver)](https://github.com/altalune-id/othra/releases/latest)
+[![Image](https://img.shields.io/badge/image-ghcr.io%2Faltalune--id%2Fothra-2496ED?logo=docker&logoColor=white)](https://github.com/altalune-id/othra/pkgs/container/othra)
+[![Go](https://img.shields.io/github/go-mod/go-version/altalune-id/othra)](go.mod)
+[![License](https://img.shields.io/github/license/altalune-id/othra)](LICENSE)
 
-- an API (Connect RPC)
-- an MCP server, with an MCP App UI for the admin tools
-- a CLI
-- a web console, the hosted sign-in pages and an end-user portal
+Branded sign-in for your apps and your AI. Add Google and magic-link sign-in with your own logo, and protect your APIs
+and MCP servers with OAuth 2.1 and OpenID Connect.
 
-It covers authorize, token, userinfo, revoke, RFC 7662 introspection and RP-initiated logout; registered and CIMD clients; resource servers verified through RFC 9728 metadata; magic-link and Google sign-in; personal tokens; and webhooks. The console itself signs in through Othra's own `/p/system` issuer. The `oidcrp` and `oauthrs` modules are the relying-party and resource-server libraries for apps.
+[Website](https://altalune.id/othra) · [Hosted](https://othra.altalune.id) ·
+[Releases](https://github.com/altalune-id/othra/releases) · [Docs](docs/README.md)
 
-## Requirements
+</div>
 
-- Go 1.26.12
-- Node 24.15 or newer
-- pnpm 10 (`corepack enable` picks the version pinned in `package.json`)
-- Docker, for local dependencies and the integration tests
+## Features
 
-## Set up the repo
+- **An issuer per project**: each project has its own `/p/<handle>` with its own end users, branding and upstream
+  providers.
+- **Sign-in pages**: magic link and Google (with your own Google OAuth client), an account picker and an end-user
+  portal. Uploading your logo needs [S3 file storage](docs/deployment.md#file-storage-s3).
+- **OAuth 2.1 and OpenID Connect**: authorization code, token, userinfo, revocation, introspection (RFC 7662) and
+  RP-initiated logout.
+- **Clients**: registered clients and Client ID Metadata Documents, which MCP clients use.
+- **APIs and MCP servers**: register them as resource servers, verified through RFC 9728 metadata.
+- **Libraries**: [`oidcrp`](https://github.com/altalune-id/oidcrp) for Go apps that sign users in,
+  [`oauthrs`](https://github.com/altalune-id/oauthrs) for Go APIs that check tokens.
+- **Teams**: organizations, projects, members, invites, API keys, personal tokens and signed webhooks.
+- **Console, API, MCP and CLI**: everything runs from one Go binary.
 
-1. Clone the repo and install the JavaScript dependencies. This also installs the git hooks.
+## Quick start
 
-   ```sh
-   git clone <repo-url> othra && cd othra
-   corepack enable
-   pnpm install
-   ```
+A trial on your own machine. Needs Docker with Compose v2, `openssl`, `curl` and `tar`. No mail server is needed.
 
-2. Turn on signed commits and the commit template. Pushes with unsigned commits are refused (see [.husky/README.md](.husky/README.md)).
-
-   ```sh
-   git config commit.gpgsign true
-   git config commit.template .gitmessage.txt
-   ```
-
-3. Start Postgres, Redis, NATS, Garage and Mailpit. On its first start the compose Postgres creates the Othra roles (see [Database roles](#database-roles)). To start only the database: `podman compose up -d postgres`.
-
-   ```sh
-   docker compose up -d
-   ```
-
-   A Postgres volume created before the roles existed is not provisioned again. Drop it once with `docker compose down -v` (this deletes the dev data), or run `scripts/db/provision.sh` against it.
-
-4. Create your config. `config.example.yml` already points at the compose Postgres as `othra_service` and `othra_migrator`; generate the two secrets with `openssl rand -hex 32`.
-
-   ```sh
-   cp config.example.yml config.yml
-   ```
-
-   Every key can also be set from the environment: see `.env.example` and the full list in `config.reference.yml`.
-
-5. Build the embedded UI (console, MCP views, sign-in page assets; the console and sign-in assets also get brotli and gzip copies), then run the server.
-
-   ```sh
-   make ui
-   make run
-   ```
-
-6. Open the one-time install link printed in the log, create the first owner account, and you land in the console at `http://localhost:5150/console/`.
-
-## Database roles
-
-Othra's tenant tables use Postgres row-level security, so the app connects as a role that cannot bypass it.
-`scripts/db/provision.sh` creates the database and three roles on any Postgres (self-hosted, RDS, Neon and others).
-
-| Role             | Attributes         | Used by                                              | Purpose                                                                                   |
-| ---------------- | ------------------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `othra_owner`    | NOLOGIN, BYPASSRLS | `postgres.migrator.role` (the migrator's `SET ROLE`) | owns the schema, the tables and the `SECURITY DEFINER` lookups; nobody logs in as it      |
-| `othra_migrator` | LOGIN, NOBYPASSRLS | `postgres.migrator.dsn`                              | runs migrations as the owner; use a direct (not pooled) connection                        |
-| `othra_service`  | LOGIN, NOBYPASSRLS | `postgres.dsn` (and `postgres.reader.dsn`)           | the running app; reads and writes rows under row-level security, owns nothing, no members |
-
-```sh
-ADMIN_URL='postgres://admin:...@db.example.com:5432?sslmode=require' \
-MIG_PW=gen SVC_PW=gen scripts/db/provision.sh
+```bash
+mkdir -p othra && cd othra
+base=https://github.com/altalune-id/othra/releases/latest/download
+curl -fsSLO "$base/compose.yaml"
+curl -fsSL "$base/othra-db.tar.gz" | tar -xzf -
+test -e .env || {
+  curl -fsSL -o .env "$base/compose.env.example"
+  for key in OTHRA_HTTP_STATE_SECRET OTHRA_SECRETS_ENCRYPTION_KEY POSTGRES_PASSWORD \
+    DB_MIGRATOR_PASSWORD DB_SERVICE_PASSWORD; do
+    echo "$key=$(openssl rand -hex 32)" >> .env
+  done
+}
+docker compose up -d --wait
+docker compose logs othra | grep 'install?token='
 ```
 
-- The admin needs `CREATEROLE` and either `SUPERUSER` or `BYPASSRLS`, because it hands `BYPASSRLS` to `othra_owner`.
-- Run it without the variables to be asked for each value. It is safe to re-run, and a re-run sets the passwords you pass and repairs role attributes and grants.
-- `gen` creates a password and writes it to `othra-db-credentials.env` (mode 0600). Passwords are never printed.
-- `SCHEMA` and `TABLE_PREFIX` must match `postgres.schema` and `postgres.tablePrefix`.
-- It ends by running `scripts/db/verify.template.sql`, which fails loudly on any drift; it prints the command to run that check again later.
-- The app logs in as `othra_service` directly; Othra never runs `SET ROLE` on the app pool, because behind a transaction-mode pooler it would not stick. `postgres.role` is optional: when set, it names the role the DSN must log in as, and boot refuses any other.
-- At boot, after migrating, Othra refuses to start if its role can bypass row-level security (superuser, BYPASSRLS, a table or schema owner, or a member of one) or if an org-owned table is not forced. In development only, `db.rls.allowBypass: true` turns the role check into a warning.
-- Local dev: the compose Postgres runs the same script on its first start (`docker/postgres/init`), with dev-only passwords from `compose.yaml`.
+Open the one-time install link from that last line and create the first owner. You land in the console at
+<http://localhost:5150/console/>.
 
-## Run with Docker
+Keep `.env` safe, and never change the encryption key in it. This trial sets `OTHRA_ENV=development` and listens on
+`127.0.0.1` only. **Development mode is for this machine only and must not be exposed**: it prints emails, sign-in
+links included, to the log. Before real use, follow
+[going to production](docs/deployment.md#going-to-production): it needs a public `https://` URL and mail.
 
-You don't need Go or Node to run Othra. The image holds the same binary with the UI embedded.
+### Set up with an AI agent
 
-```sh
-docker build -t othra .
-docker run --rm -p 5150:5150 \
-  -e OTHRA_POSTGRES_DSN=postgres://... \
-  -e OTHRA_POSTGRES_MIGRATOR_DSN=postgres://... \
-  -e OTHRA_HTTP_STATE_SECRET=$(openssl rand -hex 32) \
-  -e OTHRA_SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32) \
-  othra
+Paste this into Claude Code, Codex, Cursor or another coding agent:
+
+```text
+Set up Othra on this machine with Docker Compose.
+Fetch and follow https://github.com/altalune-id/othra/releases/latest/download/install-with-ai.md
+Ask me before installing software, changing ports or writing files outside ./othra.
+Generate the secrets locally, never print them, and never overwrite an existing .env.
+Finish by showing `docker compose ps`, the health check result and the URL to open.
 ```
 
-- The image runs `serve` by default. Pass any other command after the image name, for example `docker run --rm othra version`.
-- To run the whole stack in containers: `docker compose --profile app up -d --build`.
+## Use it in your app
 
-### Queue (NATS)
+In the console, create a project and a client. Point your app's OpenID Connect library at the project's issuer:
 
-The queue is off unless `queue.enabled` is true; `queue.driver` picks what carries it (`nats`, the only driver).
-`nats.*` is only the connection, and Othra opens it only when a feature uses it. Othra connects as user `othra` in
-its own account, `OTHRA`, as on the shared Altalune NATS ([altalune-id/nats](https://github.com/altalune-id/nats)).
-Every app uses the same stream names, so the account is what keeps apps apart: never share one between apps.
-
-```sh
-OTHRA_QUEUE_ENABLED=true
-OTHRA_NATS_URL=nats://<nats-service>.railway.internal:4222
-OTHRA_NATS_USER=othra
-OTHRA_NATS_PASSWORD=...   # the server's OTHRA_NATS_PASSWORD, at least 16 characters
+```text
+https://othra.altalune.id/p/<handle>        # hosted
+<your base URL>/p/<handle>                  # self-hosted
 ```
 
-The credentials may also go in the URL (`nats://othra:<password>@host:4222`). `nats.token` is for a NATS server
-without accounts; set it or the user and password, not both. Deploy the server on private networking only, with a
-volume at `/data` (see the shared server's README). Locally, `docker compose up -d` runs NATS with the accounts in
-`docker/nats/nats-server.conf` (`OTHRA` and `OTHER`, dev passwords of 16 characters or more). To run Othra on
-the host against it: `OTHRA_NATS_URL=nats://localhost:4222`, `OTHRA_NATS_USER=othra` and
-`OTHRA_NATS_PASSWORD=othra-dev-nats-password` (the compose default).
+The issuer in your app's config must equal it exactly, character for character: no trailing slash, same scheme, host
+and port. Discovery is at `<issuer>/.well-known/openid-configuration`.
 
-### File storage (S3)
+## Connect your AI (MCP)
 
-Uploads are off unless `storage.driver` is set. With `storage.driver: s3`, the browser uploads straight to an
-S3-compatible bucket with a presigned PUT; Othra never receives the file. `s3.*` is only the connection, and one
-bucket can serve several Altalune apps (`storage.app` is the second key segment).
+Othra serves admin tools over the Model Context Protocol at `<base URL>/mcp`. Set `OTHRA_MCP_ENABLED=true`, create an
+API key in the console, and keep the key in an environment variable, never on a command line. In `.mcp.json` the agent
+expands the variable when it connects:
 
-Cloudflare R2:
-
-```sh
-OTHRA_STORAGE_DRIVER=s3
-OTHRA_STORAGE_PUBLIC_BASE_URL=https://files.altalune.id     # the bucket's custom domain
-OTHRA_STORAGE_IMAGE_TRANSFORM=cloudflare                    # optional: resized images via /cdn-cgi/image/
-OTHRA_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
-OTHRA_S3_REGION=auto
-OTHRA_S3_BUCKET=altalune-files
-OTHRA_S3_ACCESS_KEY_ID=...        # an R2 API token scoped to the bucket
-OTHRA_S3_SECRET_ACCESS_KEY=...
+```json
+{
+  "mcpServers": {
+    "othra": {
+      "type": "http",
+      "url": "https://id.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${OTHRA_MCP_KEY}" }
+    }
+  }
+}
 ```
 
-- **CORS:** the bucket needs a rule for each console origin, with methods `PUT`, `GET`, `HEAD`, allowed header
-  `content-type` and exposed header `etag`. Without it the browser's preflight fails and uploads never start.
-- **Browser endpoint:** presigned URLs are signed for one exact host. Set `s3.browserEndpoint` only when browsers
-  reach the S3 API on another host than Othra does (compose: Othra calls `http://garage:3900`, the browser
-  `http://localhost:3900`). It must be exactly the host the browser uses, or every upload gets 403.
-- **Public reads:** files are read from `storage.publicBaseURL`, never through Othra. On R2, attach the custom
-  domain, disable the `r2.dev` URL, and add a WAF custom rule that blocks paths starting with `/private/` on that
-  domain; private files are only ever read through short-lived signed URLs.
+MCP clients can also sign a person in with OAuth instead of a key: see
+[sign in to MCP with OAuth](docs/deployment.md#sign-in-to-mcp-with-oauth). On the server itself, `othra mcp` serves
+a smaller set of tools over stdio, without a key. Whatever an agent reads through these tools
+goes into its model's context.
 
-Locally, `docker compose up -d` runs Garage (`dxflrs/garage`) and `garage-init`, which creates the bucket
-`altalune-files`, a fixed dev key and the CORS rule for `http://localhost:${OTHRA_PORT:-5150}`. Public files are
-served at `http://altalune-files.localhost:3902`. To run Othra on the host against it:
+## Other ways to run
 
-```sh
-OTHRA_STORAGE_DRIVER=s3
-OTHRA_STORAGE_PUBLIC_BASE_URL=http://altalune-files.localhost:3902
-OTHRA_S3_ENDPOINT=http://localhost:3900
-OTHRA_S3_REGION=garage
-OTHRA_S3_BUCKET=altalune-files
-OTHRA_S3_ACCESS_KEY_ID=GK000000000000000000000001
-OTHRA_S3_SECRET_ACCESS_KEY=0000000000000000000000000000000000000000000000000000000000000001
+- **Docker image, your own Postgres.** Create the [database roles](docs/deployment.md#database-roles), then run
+  `ghcr.io/altalune-id/othra` with the settings that [`compose.yaml`](compose.yaml) sets for the `othra` service.
+- **Binary.** Download the archive for Linux or macOS from
+  [Releases](https://github.com/altalune-id/othra/releases/latest) and run `./othra serve` with the same settings.
+- **From source.** See [dev setup](CONTRIBUTING.md#dev-setup).
+
+## Upgrade
+
+Back up `.env` and the `pgdata` volume. Set `OTHRA_VERSION` in `.env` to `latest`, a minor line (`0.1`) or an exact
+release (`0.1.0`). Fetch the new `compose.yaml` and database scripts, then restart:
+
+```bash
+base=https://github.com/altalune-id/othra/releases/latest/download
+curl -fsSLO "$base/compose.yaml"
+curl -fsSL "$base/othra-db.tar.gz" | tar -xzf -
+docker compose pull && docker compose up -d --wait
 ```
 
-### Signing keys
+Migrations run on start. Before 1.0, a release may change config: read the
+[release notes](https://github.com/altalune-id/othra/releases).
 
-Every project signs its tokens with its own RS256 keys, sealed at rest with `secrets.encryptionKey`, which is
-therefore required in every mode. A rotation publishes the new key first and makes it sign after
-`keys.rotation.prePublish` (10 minutes); the old key stays published for `keys.rotation.overlap` (7 days). Project
-editors rotate from the console or with `othra project keys rotate <project>`; `--now` makes the new key sign at
-once, and verifiers that cached the old key set reject new tokens until they fetch it again.
+## Configuration
 
-Changing `secrets.encryptionKey` makes every sealed private key unreadable (the published public keys stay
-servable). After a key change, run `othra project keys rotate <project> --now` for every project.
+Add any setting to `.env`, then run `docker compose up -d` again.
 
-### Console sign-in and break-glass
+| Setting                   | Keys                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| Image tag                 | `OTHRA_VERSION`                                                                     |
+| Host address and port     | `OTHRA_PORT` (default `127.0.0.1:5150`), with `OTHRA_HTTP_BASE_URL`                 |
+| Development or production | `OTHRA_ENV`                                                                         |
+| Public URL                | `OTHRA_HTTP_BASE_URL`                                                               |
+| Email                     | `OTHRA_MAIL_DRIVER`, `OTHRA_MAIL_FROM`, `OTHRA_MAIL_SMTP_*` or `..._RESEND_API_KEY` |
+| MCP server                | `OTHRA_MCP_ENABLED`, `OTHRA_MCP_CLIENT_HOSTS`                                       |
+| File uploads              | `OTHRA_STORAGE_DRIVER=s3` and `OTHRA_S3_*`                                          |
+| Queue                     | `OTHRA_QUEUE_ENABLED` and `OTHRA_NATS_*`                                            |
+| Shared rate limits        | `OTHRA_RATE_LIMIT_DRIVER=redis` and `OTHRA_REDIS_URL`                               |
 
-Admins sign in at `/login` with a password (self-hosted, when `auth.password.enabled` is on) or with Continue with
-Othra, which goes through the deployment's own `/p/system` issuer. Cloud has no passwords.
+Every key and its default: [`.env.reference`](.env.reference). The stack, database roles, queue, storage, signing
+keys, break-glass commands and MCP OAuth: [deployment](docs/deployment.md).
 
-Locked out? Both commands need database access, like `othra serve`:
+## Contributing
 
-- `othra admin set-password --email <email> --password-stdin` sets a console password and signs out every session.
-  It is refused when passwords are off.
-- `othra admin sign-in-link <email>` prints a one-time sign-in link for an existing console account, or for the first
-  owner an install with passwords off invited. It works once, for the magic-link TTL (15 minutes by default), and needs
-  no email server. It needs `http.baseURL`. Treat it like a password.
-
-Use one public URL (`http.baseURL`) per deployment. Every `othra serve` boot points the console's sign-in back at it, so
-instances with different URLs would keep undoing each other. Operator commands never change it.
-
-### Sign in to MCP with OAuth
-
-With `mcp.enabled: true`, an MCP client given only `<http.baseURL>/mcp` signs a person in at Othra's console issuer, `/p/system`, and calls the admin tools as that person. API keys keep working on `/mcp`; `othra mcp` (stdio) needs neither. Basic auth mode has no console issuer, so MCP OAuth is off there.
-
-```sh
-OTHRA_MCP_ENABLED=true
-OTHRA_MCP_CLIENT_HOSTS=claude.ai                     # hosts whose metadata document clients may sign in; empty keeps them out
-OTHRA_MCP_AUDIENCE=https://othra.example.com/mcp     # optional; default <http.baseURL><http.basePath>/mcp
-OTHRA_MCP_AUDIENCE_OVERRIDE=true                     # only when a proxy serves /mcp at another public URL
-```
-
-Othra registers its own `/mcp` resource server in the console project, at install and at every boot, from these keys; the console shows it read-only. The console project takes no registered clients, so an MCP client signs in through a Client ID Metadata Document (CIMD). Claude Code publishes one on `claude.ai`.
-
-The client finds everything else itself: `/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"`, and `/.well-known/oauth-protected-resource<http.basePath>/mcp` names the issuer and the scopes.
-
-Over stdio, `othra mcp` needs no key, no sign-in and no `mcp.enabled`. Run it with the same configuration as `serve`. It acts for one organization, the only one or the one `--org-id` names, with the read tools and `project_create`, and holds what an organization-wide API key may hold. It leaves out tools that send, call out, change trust, delete or return a secret. Give it only to an agent you trust like an organization admin.
-
-What a token can do:
-
-- it acts as the console account linked to that `/p/system` identity, so the person must have signed in to the console with **Continue with Othra** at least once; anyone else gets 401;
-- it acts in the person's only organization and its first project; someone in several organizations reaches nothing;
-- it holds the scopes the person granted, limited by their role there, and is never an operator;
-- it can draft an invite (`member_invite`) and discard a draft, but never send one: a person sends it from the console;
-- a tool whose scope the token was never granted answers 403 with `error="insufficient_scope"`, so the client asks for it; an outage answers 503 with `GEN009` and no challenge, so the client keeps its token.
-
-Turning `mcp.enabled` off closes this sign-in at the next boot. An access token lives up to `oauth.accessTokenTTL`, so revoking a grant takes effect on `/mcp` when the current token expires. At startup Othra logs `boot: mcp oauth on` with the audience and the document's path.
-
-## Everyday commands
-
-| Command                      | What it does                                                         |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `make check`                 | vet, every linter, unit tests                                        |
-| `make cover`                 | unit + integration tests; fails when a package is under 85% coverage |
-| `make ui-test`               | UI tests                                                             |
-| `make generate`              | regenerate protos, MCP tools, scopes, error codes and templ views    |
-| `make fmt` / `pnpm lint:fix` | format Go / fix JS, TS, Vue, JSON, Markdown and CSS                  |
-| `make help`                  | every target                                                         |
-
-## Docs
-
-- [AGENTS.md](AGENTS.md): the rules for contributors and coding agents
-- [docs/](docs/README.md): architecture and how-to recipes
+Dev setup, gates and releases: [CONTRIBUTING.md](CONTRIBUTING.md). Rules for contributors and AI coding agents:
+[AGENTS.md](AGENTS.md). Architecture and how-to recipes: [docs](docs/README.md).
 
 ## License
 
