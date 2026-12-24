@@ -180,7 +180,7 @@ func buildCrossOrigin(baseURL string, crossSite []string) (*http.CrossOriginProt
 }
 
 func warnSampleLegal(cfg config.Config, log *slog.Logger, serving bool) {
-	if log == nil || !serving || cfg.Env == config.EnvDevelopment {
+	if log == nil || !serving || cfg.Env == config.EnvDevelopment || cfg.Mode == config.ModeCloud {
 		return
 	}
 	var missing []string
@@ -193,7 +193,7 @@ func warnSampleLegal(cfg config.Config, log *slog.Logger, serving bool) {
 	if len(missing) == 0 {
 		return
 	}
-	log.Warn("boot: serving the built-in sample terms/privacy; set compliance.termsURL and compliance.privacyURL",
+	log.Warn("boot: serving the built-in terms/privacy, which name altalune.id; set compliance.termsURL and compliance.privacyURL",
 		slog.String("missing", strings.Join(missing, " ")))
 }
 

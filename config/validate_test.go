@@ -81,7 +81,10 @@ func TestValidate_EveryRule(t *testing.T) {
 		{"outbox.idlePoll set", func(c *Config) { c.Outbox.IdlePoll = 10 * time.Minute }, valid},
 		{"outbox.idlePoll negative", func(c *Config) { c.Outbox.IdlePoll = -time.Second }, invalidSetting("outbox.idlePoll")},
 		{"outbox.allowPrivateHosts selfhosted production", func(c *Config) { c.Mode = ModeSelfhosted; c.Outbox.AllowPrivateHosts = true }, valid},
-		{"outbox.allowPrivateHosts cloud", func(c *Config) { c.Mode = ModeCloud; c.Outbox.AllowPrivateHosts = true }, invalidSetting("outbox.allowPrivateHosts")},
+		{"outbox.allowPrivateHosts cloud", func(c *Config) {
+			c.Mode, c.Compliance.ContactEmail = ModeCloud, "help@example.com"
+			c.Outbox.AllowPrivateHosts = true
+		}, invalidSetting("outbox.allowPrivateHosts")},
 		{"mail.idlePoll set", func(c *Config) { c.Mail.IdlePoll = 10 * time.Minute }, valid},
 		{"mail.idlePoll negative", func(c *Config) { c.Mail.IdlePoll = -time.Second }, invalidSetting("mail.idlePoll")},
 		{"nats.connectTimeout negative", func(c *Config) { c.NATS.ConnectTimeout = -time.Second }, invalidSetting("nats.connectTimeout")},
@@ -95,6 +98,7 @@ func TestValidate_EveryRule(t *testing.T) {
 		{"compliance.privacyURL not a url", func(c *Config) { c.Compliance.PrivacyURL = "privacy" }, invalidSetting("compliance.privacyURL")},
 		{"compliance.contactEmail", func(c *Config) { c.Compliance.ContactEmail = "legal@example.com" }, valid},
 		{"compliance.contactEmail not an email", func(c *Config) { c.Compliance.ContactEmail = "legal" }, invalidSetting("compliance.contactEmail")},
+		{"compliance.contactEmail missing in cloud", func(c *Config) { c.Mode = ModeCloud }, missingSetting("compliance.contactEmail")},
 		{"compliance.termsUpdatedAt past", func(c *Config) { c.Compliance.TermsUpdatedAt = "2020-01-01" }, valid},
 		{"compliance.termsUpdatedAt not a date", func(c *Config) { c.Compliance.TermsUpdatedAt = "2020-13-01" }, invalidSetting("compliance.termsUpdatedAt")},
 		{"compliance.termsUpdatedAt future", func(c *Config) { c.Compliance.TermsUpdatedAt = "2999-01-01" }, invalidSetting("compliance.termsUpdatedAt")},

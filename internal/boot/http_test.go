@@ -156,6 +156,7 @@ func TestBuildCrossOrigin(t *testing.T) {
 
 func TestWarnSampleLegal(t *testing.T) {
 	prod := config.Config{Env: config.EnvProduction}
+	cloud := config.Config{Env: config.EnvProduction, Mode: config.ModeCloud}
 	set := prod
 	set.Compliance = config.ComplianceConfig{TermsURL: "https://example.com/terms", PrivacyURL: "https://example.com/privacy"}
 	dev := config.Config{Env: config.EnvDevelopment}
@@ -168,6 +169,7 @@ func TestWarnSampleLegal(t *testing.T) {
 	}{
 		{name: "production, both empty", cfg: prod, serving: true, want: "missing=\"compliance.termsURL compliance.privacyURL\""},
 		{name: "production, both set", cfg: set, serving: true},
+		{name: "cloud serves the built-in documents on purpose", cfg: cloud, serving: true},
 		{name: "development", cfg: dev, serving: true},
 		{name: "not serving http (mcp stdio, set-password)", cfg: prod, serving: false},
 	}
@@ -180,7 +182,7 @@ func TestWarnSampleLegal(t *testing.T) {
 				return
 			}
 			assert.Equal(t, 1, strings.Count(buf.String(), "level=WARN"))
-			assert.Contains(t, buf.String(), "boot: serving the built-in sample terms/privacy; set compliance.termsURL and compliance.privacyURL")
+			assert.Contains(t, buf.String(), "boot: serving the built-in terms/privacy, which name altalune.id; set compliance.termsURL and compliance.privacyURL")
 			assert.Contains(t, buf.String(), tt.want)
 		})
 	}

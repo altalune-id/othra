@@ -50,6 +50,7 @@ func TestLoad_ModeAndEnvOverride(t *testing.T) {
 	t.Setenv("OTHRA_MODE", "cloud")
 	t.Setenv("OTHRA_ENV", "production")
 
+	t.Setenv("OTHRA_COMPLIANCE_CONTACT_EMAIL", "help@example.com")
 	cloud, err := Load(missingPath(t))
 	require.NoError(t, err, "cloud boots: its console signs in through /p/system")
 	assert.Equal(t, ModeCloud, cloud.Mode)

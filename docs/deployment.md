@@ -21,20 +21,20 @@ The quick start is in the [README](../README.md#quick-start). This page holds wh
 `compose.env.example` starts in development mode. **Development mode is for this machine only and must not be
 exposed.** It relaxes these rules, all of which production enforces:
 
-| In development                                                                     | In production                                                                |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `mail.driver: console` prints emails, sign-in links included, to the log           | refused: `smtp` or `resend`                                                  |
-| with the console driver, queued emails may be stored unencrypted                   | always sealed                                                                |
-| `mail.smtp.tls: none`                                                              | refused: `starttls` or `implicit`                                            |
-| `http.baseURL` may be unset or `http://`                                           | required, `https://`                                                         |
-| `http.stateSecret` may be unset                                                    | required                                                                     |
-| error responses can carry the underlying cause                                     | cause withheld                                                               |
-| webhook endpoints may be `http://`, and deliveries may reach private addresses     | `https://` only, private addresses refused unless `outbox.allowPrivateHosts` |
-| `storage.publicBaseURL` may be `http://`; `storage.driver: memory` is accepted     | `https://`; `memory` refused                                                 |
-| `db.rls.allowBypass` may turn the row-level security role check into a warning     | refused                                                                      |
-| `upstreams.google.issuerOverride`, `upstreams.allowPrivateHosts`                   | refused                                                                      |
-| `oauth.cimd.allowPrivateHosts`, `resourceServers.verification.allowPrivateHosts`   | refused                                                                      |
-| no warning for `http.cookieSecure: false` or the built-in sample terms and privacy | both warned at start                                                         |
+| In development                                                                   | In production                                                                |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `mail.driver: console` prints emails, sign-in links included, to the log         | refused: `smtp` or `resend`                                                  |
+| with the console driver, queued emails may be stored unencrypted                 | always sealed                                                                |
+| `mail.smtp.tls: none`                                                            | refused: `starttls` or `implicit`                                            |
+| `http.baseURL` may be unset or `http://`                                         | required, `https://`                                                         |
+| `http.stateSecret` may be unset                                                  | required                                                                     |
+| error responses can carry the underlying cause                                   | cause withheld                                                               |
+| webhook endpoints may be `http://`, and deliveries may reach private addresses   | `https://` only, private addresses refused unless `outbox.allowPrivateHosts` |
+| `storage.publicBaseURL` may be `http://`; `storage.driver: memory` is accepted   | `https://`; `memory` refused                                                 |
+| `db.rls.allowBypass` may turn the row-level security role check into a warning   | refused                                                                      |
+| `upstreams.google.issuerOverride`, `upstreams.allowPrivateHosts`                 | refused                                                                      |
+| `oauth.cimd.allowPrivateHosts`, `resourceServers.verification.allowPrivateHosts` | refused                                                                      |
+| no warning for `http.cookieSecure: false` or the built-in terms and privacy      | both warned at start                                                         |
 
 To switch to production, set in `.env`:
 
@@ -45,7 +45,10 @@ To switch to production, set in `.env`:
    `OTHRA_MAIL_RESEND_API_KEY`.
 4. So rate limits count real clients and not the proxy: `OTHRA_HTTP_CLIENT_IP_HEADER` (a header your proxy
    overwrites), or `OTHRA_HTTP_TRUSTED_PROXY_HOPS`.
-5. Remove any development-only key from the table above that you set.
+5. Terms and privacy: the built-in pages name altalune.id as the operator. Set `OTHRA_COMPLIANCE_TERMS_URL` and
+   `OTHRA_COMPLIANCE_PRIVACY_URL` to your own pages. While a built-in page is served, `OTHRA_COMPLIANCE_CONTACT_EMAIL`
+   names the contact on it; `mode: cloud` refuses to start without it.
+6. Remove any development-only key from the table above that you set.
 
 Without `OTHRA_ENV`, `compose.yaml` runs in production and refuses to start until these are set.
 
