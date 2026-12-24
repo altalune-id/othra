@@ -1,0 +1,6 @@
+# NOTE: actionlint 1.7.12 has outdated metadata for actions/create-github-app-token@v3, where client-id replaces app-id.
+paths:
+  .github/workflows/release-please.yml:
+    ignore:
+      - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+      - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
