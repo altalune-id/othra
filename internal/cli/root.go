@@ -21,12 +21,14 @@ import (
 	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
 	projectv1connect "github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
 	webhookv1connect "github.com/altalune-id/othra/gen/go/webhook/v1/webhookv1connect"
+	"github.com/altalune-id/othra/internal/admin"
 	"github.com/altalune-id/othra/internal/apiclient"
 	"github.com/altalune-id/othra/internal/apikey"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/boot"
 	"github.com/altalune-id/othra/internal/enduser"
 	"github.com/altalune-id/othra/internal/health"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/keys"
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/org/invite"
@@ -38,13 +40,16 @@ import (
 	"github.com/altalune-id/othra/version"
 )
 
-// App is the running server the serve, mcp, user and member add commands drive.
+// App is the running server the serve, mcp, user, member add and admin commands drive.
 type App interface {
 	Run(ctx context.Context) error
 	RunMCP(ctx context.Context, orgPublicID string) error
 	SetPassword(ctx context.Context, email, password string) error
 	SignInLink(ctx context.Context, email string) (enduser.IssuedLink, error)
 	AddMember(ctx context.Context, email, orgPublicID string, role member.Role) (*member.Member, error)
+	ListLimits(ctx context.Context, plan string) (admin.LimitList, error)
+	SetLimit(ctx context.Context, t admin.Target, key string, value int64) (limits.Def, int64, error)
+	UnsetLimit(ctx context.Context, t admin.Target, key string) (limits.Def, int64, error)
 	Close(ctx context.Context) error
 }
 
@@ -316,10 +321,11 @@ func authSessionClientFn(bootClient ClientBootFn) auth.SessionClientFn {
 func newAdminCmd(bootServer ServerBootFn) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "admin",
-		Short:   "Break-glass operator actions on console accounts (needs database access)",
+		Short:   "Operator actions on console accounts and plan limits (needs database access)",
 		GroupID: "runtime",
 	}
-	cmd.AddCommand(user.NewSetPasswordCmd(setPasswordFn(bootServer)), enduser.NewSignInLinkCmd(signInLinkFn(bootServer)))
+	cmd.AddCommand(user.NewSetPasswordCmd(setPasswordFn(bootServer)), enduser.NewSignInLinkCmd(signInLinkFn(bootServer)),
+		admin.NewLimitsCmd(listLimitsFn(bootServer), setLimitFn(bootServer), unsetLimitFn(bootServer)))
 	return cmd
 }
 
@@ -364,6 +370,36 @@ func addMemberFn(bootServer ServerBootFn) member.AddFn {
 			return err
 		})
 		return m, err
+	}
+}
+
+func listLimitsFn(bootServer ServerBootFn) admin.ListLimitsFn {
+	return func(ctx context.Context, plan string) (l admin.LimitList, err error) {
+		err = withOperatorApp(ctx, bootServer, func(app App) error {
+			l, err = app.ListLimits(ctx, plan)
+			return err
+		})
+		return l, err
+	}
+}
+
+func setLimitFn(bootServer ServerBootFn) admin.SetLimitFn {
+	return func(ctx context.Context, t admin.Target, key string, value int64) (d limits.Def, v int64, err error) {
+		err = withOperatorApp(ctx, bootServer, func(app App) error {
+			d, v, err = app.SetLimit(ctx, t, key, value)
+			return err
+		})
+		return d, v, err
+	}
+}
+
+func unsetLimitFn(bootServer ServerBootFn) admin.UnsetLimitFn {
+	return func(ctx context.Context, t admin.Target, key string) (d limits.Def, v int64, err error) {
+		err = withOperatorApp(ctx, bootServer, func(app App) error {
+			d, v, err = app.UnsetLimit(ctx, t, key)
+			return err
+		})
+		return d, v, err
 	}
 }
 

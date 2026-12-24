@@ -126,10 +126,11 @@ linters:
         domain-purity:
           list-mode: strict
           files:
-            - "**/internal/{apikey,auth,client,consent,enduser,grant,install,keys,legal,org,pat,project,resourceserver,upstream,user,webhook}/{apikey,auth,client,consent,enduser,grant,install,keys,legal,org,pat,project,resourceserver,upstream,user,webhook}.go"
-            - "**/internal/{apikey,auth,client,consent,enduser,grant,install,keys,legal,org,pat,project,resourceserver,upstream,user,webhook}/{store,errors}.go"
+            - "**/internal/{admin,apikey,auth,client,consent,enduser,grant,install,keys,legal,org,pat,project,resourceserver,upstream,user,webhook}/{admin,apikey,auth,client,consent,enduser,grant,install,keys,legal,org,pat,project,resourceserver,upstream,user,webhook}.go"
+            - "**/internal/{admin,apikey,auth,client,consent,enduser,grant,install,keys,legal,org,pat,project,resourceserver,upstream,user,webhook}/{store,errors}.go"
             - "**/internal/oauth/redirecturi/{redirecturi,errors}.go"
             - "**/internal/oauth/{hosted,oidc}/errors.go"
+            - "**/internal/org/role/{role,store,errors}.go"
             # org/member and org/invite are excluded: they share role and error types with their parent domain.
             # federation is excluded: its identities carry upstream.Kind and its errors oidcrp.Reason.
           allow:

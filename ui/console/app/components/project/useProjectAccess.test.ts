@@ -7,11 +7,10 @@ import { useAuthStore } from '~/stores/auth';
 import { canEditProject, projectGuard, useCanEditProject, useProjectGuard } from './useProjectAccess';
 
 describe('canEditProject', () => {
-  it('lets an owner, an admin and an operator edit project settings', () => {
+  it('lets an owner and an admin edit project settings', () => {
     expect(canEditProject({ permissions: ['*'] })).toBe(true);
     expect(canEditProject({ permissions: ['org:read', 'project:*'] })).toBe(true);
     expect(canEditProject({ permissions: ['project:write'] })).toBe(true);
-    expect(canEditProject({ operator: true, permissions: [] })).toBe(true);
   });
 
   it('keeps a member, who only reads projects, on read-only settings', () => {

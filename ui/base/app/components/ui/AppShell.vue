@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
     <div class="drawer-content flex min-w-0 flex-col" :inert="(open && !wide) || held > 0">
       <slot />
     </div>
-    <div :id="sidebarId" ref="side" :inert="held > 0" class="drawer-side z-40" :class="{ 'top-14 h-[calc(100dvh-3.5rem)]': !full }">
+    <div :id="sidebarId" ref="side" :inert="held > 0" class="drawer-side z-40" :class="full ? 'top-[var(--app-banner-h,0px)] h-[calc(100dvh-var(--app-banner-h,0px))]' : 'top-14 h-[calc(100dvh-3.5rem)]'">
       <label :for="toggleId" :aria-label="closeLabel" class="drawer-overlay" />
       <slot name="sidebar" />
     </div>

@@ -24,6 +24,7 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	apperrorv1 "github.com/altalune-id/othra/gen/go/apperror/v1"
+	"github.com/altalune-id/othra/internal/admin"
 	"github.com/altalune-id/othra/internal/apikey"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/client"
@@ -33,6 +34,7 @@ import (
 	"github.com/altalune-id/othra/internal/kernel/authn"
 	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/events"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/storage"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/internal/keys"
@@ -40,6 +42,7 @@ import (
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/org/invite"
 	"github.com/altalune-id/othra/internal/org/member"
+	"github.com/altalune-id/othra/internal/org/role"
 	"github.com/altalune-id/othra/internal/pat"
 	"github.com/altalune-id/othra/internal/project"
 	"github.com/altalune-id/othra/internal/resourceserver"
@@ -82,7 +85,7 @@ func samples() []error {
 		errOf(org.NewOrg("new", "Acme", nobody)),
 		errOf(org.NewOrg("acme", "", nobody)),
 		&org.CreationDisabledError{},
-		&org.AlreadyOwnedError{},
+		apperror.New(apperror.CodeOrgAlreadyOwned, "You already own an organization"),
 		&org.SystemManagedError{},
 
 		&project.NotFoundError{Slug: "web"},
@@ -128,7 +131,8 @@ func samples() []error {
 		&member.LastOwnerError{Reason: member.LastOwnerRemove},
 		&member.LastOwnerError{Reason: member.LastOwnerDemote},
 		&member.LastOwnerError{Reason: member.LastOwnerLeave},
-		&member.RoleNotAllowedError{Role: string(member.RoleOwner)},
+		&member.RoleNotAllowedError{Role: string(member.RoleOwner), Permission: "org:write"},
+		&member.RoleNotAllowedError{Role: string(member.RoleOwner), OwnerOnly: true},
 		&member.SelfChangeError{},
 
 		&invite.NotUsableError{Reason: invite.ReasonExpired},
@@ -284,6 +288,25 @@ func samples() []error {
 		&enduser.TermsRequiredError{},
 		&enduser.EndUserNotFoundError{},
 		&consent.AppNotConnectedError{},
+		&limits.ReachedError{Key: limits.UserOrgsCreated, Max: 1},
+		&limits.ReachedError{Key: limits.UserOrgsJoined, Max: 5},
+		&limits.ReachedError{Key: limits.OrgMembers, Max: 5},
+		&limits.ReachedError{Key: limits.OrgProjects, Max: 4},
+		&limits.ReachedError{Key: limits.OrgCustomRoles, Max: 10},
+		&role.NotFoundError{},
+		&role.AlreadyExistsError{Name: "Viewer"},
+		&role.InUseError{},
+		&role.InvalidPermissionError{Permission: "webhook:*"},
+		&role.SystemOrgError{},
+		&limits.InvalidTargetError{Key: "org.nope", Reason: limits.TargetUnknownKey},
+		&limits.InvalidTargetError{Key: limits.OrgProjects, Plan: "pro", Reason: limits.TargetUnknownPlan},
+		&limits.InvalidTargetError{Key: limits.OrgProjects, Reason: limits.TargetSubject},
+		&authz.SupportReadOnlyError{},
+		&authn.SuspendedError{Contact: "help@example.com"},
+		&admin.SupportNotAllowedError{Reason: admin.SupportMember},
+		&admin.SupportExpiredError{},
+		&admin.CannotSuspendStaffError{},
+		&authz.ForbiddenError{Permission: authz.StaffOnly},
 	}
 }
 

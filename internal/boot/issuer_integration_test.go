@@ -45,7 +45,7 @@ func newIssuerServer(t *testing.T, basePath string) (*httptest.Server, *Services
 		routes:          buildRoutes(cfg, svcs, rp, nil, nil),
 		public:          public,
 		hosted:          hosted,
-		session:         buildSessionMiddleware(svcs, nil),
+		session:         buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil),
 		installRequired: required,
 	}))
 	t.Cleanup(ts.Close)

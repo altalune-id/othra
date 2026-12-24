@@ -12,9 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/altalune-id/othra/config"
+	"github.com/altalune-id/othra/internal/admin"
 	"github.com/altalune-id/othra/internal/boot"
 	"github.com/altalune-id/othra/internal/cli"
 	"github.com/altalune-id/othra/internal/enduser"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/org/member"
 	"github.com/altalune-id/othra/reqid"
 )
@@ -42,6 +44,18 @@ func (f fakeApp) SignInLink(context.Context, string) (enduser.IssuedLink, error)
 
 func (f fakeApp) AddMember(context.Context, string, string, member.Role) (*member.Member, error) {
 	return nil, f.runErr
+}
+
+func (f fakeApp) ListLimits(context.Context, string) (admin.LimitList, error) {
+	return admin.LimitList{}, f.runErr
+}
+
+func (f fakeApp) SetLimit(context.Context, admin.Target, string, int64) (limits.Def, int64, error) {
+	return limits.Def{}, 0, f.runErr
+}
+
+func (f fakeApp) UnsetLimit(context.Context, admin.Target, string) (limits.Def, int64, error) {
+	return limits.Def{}, 0, f.runErr
 }
 
 func setServeEnv(t *testing.T) {

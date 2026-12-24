@@ -3,6 +3,7 @@ import { useAccountNav } from '~/components/account/useAccountNav';
 import { useOrgNav } from '~/components/layout/useOrgNav';
 import { environmentLabelKey } from '~/components/project/environment';
 import { useProjectNav } from '~/components/project/useProjectNav';
+import { useAdminStore } from '~/stores/admin';
 import { useOrgsStore } from '~/stores/orgs';
 import { useProjectsStore } from '~/stores/projects';
 
@@ -21,7 +22,23 @@ export function useNavCrumbs() {
   const project = computed(() => route.params.project as string | undefined);
   const groups = computed<NavGroup[]>(() => (project.value ? projectNav.value : [orgNav.value]));
 
+  const admin = useAdminStore();
+  const adminPages: Record<string, string> = { users: 'admin.users_title', limits: 'admin.limits_title', activity: 'admin.activity_title', orgs: 'admin.orgs_title' };
+
+  function adminCrumbs(): Crumb[] {
+    const platform: Crumb = { label: t('admin.platform'), to: '/admin/orgs' };
+    const page = route.path.split('/')[2] ?? 'orgs';
+    const slug = route.params.org as string | undefined;
+    if (page === 'orgs' && slug) {
+      return [platform, { label: t('admin.orgs_title'), to: '/admin/orgs' }, { label: admin.orgBySlug(slug)?.name ?? slug }];
+    }
+    return [platform, { label: t(adminPages[page] ?? 'admin.orgs_title') }];
+  }
+
   const crumbs = computed<Crumb[]>(() => {
+    if (route.path.startsWith('/admin')) {
+      return adminCrumbs();
+    }
     if (inAccount.value) {
       const active = accountNav.value.items.find(i => i.active);
       return [{ label: t('account.title'), to: '/account' }, ...(active ? [{ label: active.label }] : [])];

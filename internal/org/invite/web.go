@@ -1,6 +1,7 @@
 package invite
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/org/invite/views"
@@ -183,6 +185,14 @@ func (h *Web) postAccept(w http.ResponseWriter, r *http.Request) {
 		}
 		h.render(w, r, http.StatusForbidden, v)
 		return
+	case limits.IsReachedError(err):
+		v, lerr := h.landing(r, inv)
+		if lerr != nil {
+			h.o.Kit.Fail(w, r, "web: invite accept", lerr)
+			return
+		}
+		h.joinFailed(w, r, inv, v, err)
+		return
 	case err != nil:
 		h.failed(w, r, inv, err)
 		return
@@ -208,9 +218,13 @@ func (h *Web) landing(r *http.Request, inv *Invite) (views.LandingData, error) {
 	if err != nil {
 		return views.LandingData{}, err
 	}
+	role, err := h.o.Invites.roleName(ctx, inv)
+	if err != nil {
+		return views.LandingData{}, err
+	}
 	v := views.LandingData{
 		Org: strings.Join(strings.Fields(org), " "), Inviter: h.o.Invites.inviterName(ctx, inv.InvitedBy),
-		Role: inv.Role.Label(), Email: inv.Email, Consent: h.o.Consent,
+		Role: role, Email: inv.Email, Consent: h.o.Consent,
 	}
 	p := session.PrincipalFrom(ctx)
 	switch {
@@ -323,6 +337,11 @@ func goneMessage(r Reason) string {
 func (h *Web) joinFailed(w http.ResponseWriter, r *http.Request, inv *Invite, v views.LandingData, err error) {
 	if ReasonOf(err) != "" {
 		h.failed(w, r, inv, err)
+		return
+	}
+	if re, ok := errors.AsType[*limits.ReachedError](err); ok {
+		v.Error = re.ToAppError().Message()
+		h.render(w, r, http.StatusConflict, v)
 		return
 	}
 	ae, ok := apperror.AsAppError(err)

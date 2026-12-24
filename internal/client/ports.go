@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
+	"github.com/altalune-id/othra/internal/kernel/audit"
 )
 
 // Refs turns a project's public id, in one read, into its ids and the console page of each of its clients.
@@ -44,4 +46,9 @@ type FetchedMetadata struct {
 // Links links an admitted metadata document client to the resource server that admitted it; it joins the caller's unit of work.
 type Links interface {
 	LinkMetadataClient(ctx context.Context, orgID, projectID, clientID, resourceServerID uuid.UUID, scopes []string) error
+}
+
+// Auditor records an admin's change; it joins the transaction on ctx.
+type Auditor interface {
+	Record(ctx context.Context, e audit.Event) error
 }

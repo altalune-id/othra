@@ -25,6 +25,7 @@ import (
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/client"
 	"github.com/altalune-id/othra/internal/controlplane"
+	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/tokens"
 	"github.com/altalune-id/othra/internal/keys"
 	mcpinternal "github.com/altalune-id/othra/internal/mcp"
@@ -68,7 +69,7 @@ func mcpRegistry(svcs *Services) *rootmcp.Registry {
 		upstreamv1mcp.RegisterUpstreamServiceTools(registry, upstream.NewControlPlane(svcs.Upstreams, refs), permission.For, validate)
 	}
 	if slices := accountSlices(svcs); slices.Complete() {
-		admin := controlplane.NewEndUserService(svcs.EndUsers, svcs.Federation, slices, refs)
+		admin := controlplane.NewEndUserService(svcs.EndUsers, svcs.Federation, slices, refs).WithAuditor(svcs.Audit, svcs.Transactor)
 		enduserv1mcp.RegisterEndUserServiceTools(registry, admin, permission.For, validate)
 	}
 	authSvc := auth.NewControlPlane(svcs.Orgs, svcs.Projects, svcs.Users, svcs.Auth).
@@ -82,6 +83,7 @@ func newMCPServer(cfg config.MCPConfig, registry *rootmcp.Registry, log *slog.Lo
 		rootmcp.WithImplementation("othra", version.Default()),
 		rootmcp.WithRegistry(registry),
 		rootmcp.WithScopes(mcpinternal.ScopesFromContext),
+		rootmcp.WithCallContext(authz.WithRequired),
 		rootmcp.WithErrorMapper(mcpinternal.ErrorPayload),
 		rootmcp.WithLogger(log),
 		rootmcp.WithUI(cfg.AppsUI),

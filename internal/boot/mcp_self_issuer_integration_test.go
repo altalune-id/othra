@@ -87,7 +87,7 @@ func newMCPIssuerFixture(t *testing.T) *mcpIssuerFixture {
 	srv.Config.Handler = buildHTTPHandler(httpSurfaces{
 		routes: buildRoutes(cfg, svcs, nil, nil, nil), public: public, hosted: hosted,
 		mcp: buildMCPHandler(mcpServer, svcs, resource, testLogger()), mcpDocs: docs,
-		session: buildSessionMiddleware(svcs, nil), installRequired: required,
+		session: buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil), installRequired: required,
 	})
 	f := &signInFixture{t: t, srv: srv, svcs: svcs, db: sqlDB, pool: pool, cfg: cfg}
 	f.c = f.client()

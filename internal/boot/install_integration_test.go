@@ -131,7 +131,7 @@ func TestLogin_EndToEnd(t *testing.T) {
 	h := buildHTTPHandler(httpSurfaces{
 		routes:          buildRoutes(cfg, svcs, nil, nil, nil),
 		console:         console,
-		session:         buildSessionMiddleware(svcs, nil),
+		session:         buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil),
 		installRequired: required,
 	})
 

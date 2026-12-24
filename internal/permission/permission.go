@@ -5,6 +5,7 @@ import (
 	"time"
 
 	accountv1connect "github.com/altalune-id/othra/gen/go/account/v1/accountv1connect"
+	adminv1connect "github.com/altalune-id/othra/gen/go/admin/v1/adminv1connect"
 	apikeyv1connect "github.com/altalune-id/othra/gen/go/apikey/v1/apikeyv1connect"
 	authv1connect "github.com/altalune-id/othra/gen/go/auth/v1/authv1connect"
 	clientv1connect "github.com/altalune-id/othra/gen/go/client/v1/clientv1connect"
@@ -15,6 +16,7 @@ import (
 	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
 	projectv1connect "github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
 	resourceserverv1connect "github.com/altalune-id/othra/gen/go/resourceserver/v1/resourceserverv1connect"
+	rolev1connect "github.com/altalune-id/othra/gen/go/role/v1/rolev1connect"
 	upstreamv1connect "github.com/altalune-id/othra/gen/go/upstream/v1/upstreamv1connect"
 	webhookv1connect "github.com/altalune-id/othra/gen/go/webhook/v1/webhookv1connect"
 	"github.com/altalune-id/othra/internal/kernel/authz"
@@ -24,10 +26,11 @@ import (
 // Table maps every procedure to the permissions its caller must hold, all of them. SECURITY: a missing or empty entry is denied.
 func Table() map[string][]string {
 	return map[string][]string{
-		orgv1connect.OrgServiceCreateOrgProcedure: {scope.OrgWrite},
-		orgv1connect.OrgServiceGetOrgProcedure:    {scope.OrgRead},
-		orgv1connect.OrgServiceListOrgsProcedure:  {scope.OrgRead},
-		orgv1connect.OrgServiceUpdateOrgProcedure: {scope.OrgWrite},
+		orgv1connect.OrgServiceCreateOrgProcedure:       {scope.OrgWrite},
+		orgv1connect.OrgServiceGetOrgProcedure:          {scope.OrgRead},
+		orgv1connect.OrgServiceListOrgsProcedure:        {scope.OrgRead},
+		orgv1connect.OrgServiceUpdateOrgProcedure:       {scope.OrgWrite},
+		orgv1connect.OrgServiceListOrgActivityProcedure: {scope.MemberWrite},
 
 		projectv1connect.ProjectServiceCreateProjectProcedure:             {scope.ProjectWrite},
 		projectv1connect.ProjectServiceGetProjectProcedure:                {scope.ProjectRead},
@@ -105,6 +108,10 @@ func Table() map[string][]string {
 		memberv1connect.MemberServiceSetMemberRoleProcedure: {scope.MemberWrite},
 		memberv1connect.MemberServiceRemoveMemberProcedure:  {scope.MemberWrite},
 		memberv1connect.MemberServiceLeaveOrgProcedure:      {authz.PersonOnly},
+		rolev1connect.RoleServiceListRolesProcedure:         {scope.MemberRead},
+		rolev1connect.RoleServiceCreateRoleProcedure:        {scope.RoleWrite},
+		rolev1connect.RoleServiceUpdateRoleProcedure:        {scope.RoleWrite},
+		rolev1connect.RoleServiceDeleteRoleProcedure:        {scope.RoleWrite},
 
 		invitev1connect.InviteServiceListInvitesProcedure:        {scope.MemberRead},
 		invitev1connect.InviteServiceCreateInviteProcedure:       {scope.MemberWrite},
@@ -120,6 +127,19 @@ func Table() map[string][]string {
 		authv1connect.AuthServiceUpdateProfileProcedure:     {authz.PersonOnly},
 		authv1connect.AuthServiceChangePasswordProcedure:    {authz.PersonOnly},
 		authv1connect.AuthServiceSignOutEverywhereProcedure: {authz.PersonOnly},
+
+		adminv1connect.AdminServiceStartSupportProcedure:         {authz.StaffOnly},
+		adminv1connect.AdminServiceRenewSupportProcedure:         {authz.StaffOnly},
+		adminv1connect.AdminServiceExitSupportProcedure:          {authz.StaffOnly},
+		adminv1connect.AdminServiceListOrgsProcedure:             {authz.StaffOnly},
+		adminv1connect.AdminServiceGetOrgProcedure:               {authz.StaffOnly},
+		adminv1connect.AdminServiceListUsersProcedure:            {authz.StaffOnly},
+		adminv1connect.AdminServiceSuspendUserProcedure:          {authz.StaffOnly},
+		adminv1connect.AdminServiceUnsuspendUserProcedure:        {authz.StaffOnly},
+		adminv1connect.AdminServiceListLimitsProcedure:           {authz.StaffOnly},
+		adminv1connect.AdminServiceSetLimitProcedure:             {authz.StaffOnly},
+		adminv1connect.AdminServiceClearLimitProcedure:           {authz.StaffOnly},
+		adminv1connect.AdminServiceListPlatformActivityProcedure: {authz.StaffOnly},
 	}
 }
 

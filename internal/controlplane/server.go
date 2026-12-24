@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/altalune-id/othra/apperror"
+	adminv1connect "github.com/altalune-id/othra/gen/go/admin/v1/adminv1connect"
 	apikeyv1connect "github.com/altalune-id/othra/gen/go/apikey/v1/apikeyv1connect"
 	authv1connect "github.com/altalune-id/othra/gen/go/auth/v1/authv1connect"
 	clientv1connect "github.com/altalune-id/othra/gen/go/client/v1/clientv1connect"
@@ -20,18 +21,22 @@ import (
 	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
 	projectv1connect "github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
 	resourceserverv1connect "github.com/altalune-id/othra/gen/go/resourceserver/v1/resourceserverv1connect"
+	rolev1connect "github.com/altalune-id/othra/gen/go/role/v1/rolev1connect"
 	upstreamv1connect "github.com/altalune-id/othra/gen/go/upstream/v1/upstreamv1connect"
 	webhookv1connect "github.com/altalune-id/othra/gen/go/webhook/v1/webhookv1connect"
+	"github.com/altalune-id/othra/internal/admin"
 	"github.com/altalune-id/othra/internal/apikey"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/client"
 	"github.com/altalune-id/othra/internal/enduser"
 	"github.com/altalune-id/othra/internal/federation"
 	"github.com/altalune-id/othra/internal/kernel/authn"
+	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/keys"
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/org/invite"
 	"github.com/altalune-id/othra/internal/org/member"
+	"github.com/altalune-id/othra/internal/org/role"
 	"github.com/altalune-id/othra/internal/project"
 	"github.com/altalune-id/othra/internal/resourceserver"
 	"github.com/altalune-id/othra/internal/upstream"
@@ -59,7 +64,9 @@ type Services struct {
 	Webhooks *webhook.Service
 	Users    *user.Service
 	Members  *member.Service
+	Roles    *role.Service
 	Invites  *invite.Service
+	Admin    *admin.Service
 	Auth     *auth.Service
 	Keys     *keys.Service
 	Clients  *client.Service
@@ -70,7 +77,10 @@ type Services struct {
 	Federation      *federation.Service
 	// Account is the slices of account.v1 the admin end-user view reuses.
 	Account AccountSlices
-	Refs    Refs
+	// Audit records the admin end-user view's revokes, inside Transactor's unit of work.
+	Audit      EndUserAuditor
+	Transactor db.Transactor
+	Refs       Refs
 	// FileUploads is true when the deployment has file storage.
 	FileUploads bool
 	// Passwords is true when console password sign-in is on.
@@ -84,6 +94,7 @@ type Refs interface {
 	apikey.Refs
 	webhook.Refs
 	member.Refs
+	role.Refs
 	auth.PublicIDs
 	keys.Refs
 	client.Refs
@@ -110,6 +121,8 @@ type Server struct {
 	RSSvc       *resourceserver.ResourceServerService
 	UpstreamSvc *upstream.UpstreamService
 	EndUserSvc  *EndUserService
+	RoleSvc     *role.RoleService
+	AdminSvc    *admin.ControlPlane
 
 	OpenAPIEnabled   bool
 	OpenAPIBasicAuth *BasicAuth
@@ -159,13 +172,19 @@ func New(svcs Services, unexpected apperror.UnexpectedFunc, opts Options) *Serve
 		s.UpstreamSvc = upstream.NewControlPlane(svcs.Upstreams, svcs.Refs)
 	}
 	if svcs.EndUsers != nil && svcs.Federation != nil && svcs.Account.Complete() {
-		s.EndUserSvc = NewEndUserService(svcs.EndUsers, svcs.Federation, svcs.Account, svcs.Refs)
+		s.EndUserSvc = NewEndUserService(svcs.EndUsers, svcs.Federation, svcs.Account, svcs.Refs).WithAuditor(svcs.Audit, svcs.Transactor)
 	}
 	if svcs.Members != nil {
 		s.MemberSvc = member.NewControlPlane(svcs.Members, svcs.Refs)
 	}
+	if svcs.Roles != nil {
+		s.RoleSvc = role.NewControlPlane(svcs.Roles, svcs.Refs)
+	}
 	if svcs.Invites != nil {
 		s.InviteSvc = invite.NewControlPlane(svcs.Invites, svcs.Refs)
+	}
+	if svcs.Admin != nil {
+		s.AdminSvc = admin.NewControlPlane(svcs.Admin)
 	}
 	if svcs.Orgs != nil && svcs.Projects != nil && svcs.Users != nil {
 		s.AuthSvc = auth.NewControlPlane(svcs.Orgs, svcs.Projects, svcs.Users, svcs.Auth).
@@ -187,6 +206,10 @@ func (s *Server) Handler(basePath string) http.Handler {
 		keyPath, keyHandler := apikeyv1connect.NewAPIKeyServiceHandler(s.APIKeySvc, s.handlerOptions()...)
 		inner.Handle(keyPath, keyHandler)
 	}
+	if s.AdminSvc != nil {
+		adminPath, adminHandler := adminv1connect.NewAdminServiceHandler(s.AdminSvc, s.handlerOptions()...)
+		inner.Handle(adminPath, adminHandler)
+	}
 	if s.WebhookSvc != nil {
 		hookPath, hookHandler := webhookv1connect.NewWebhookServiceHandler(s.WebhookSvc, s.handlerOptions()...)
 		inner.Handle(hookPath, hookHandler)
@@ -194,6 +217,10 @@ func (s *Server) Handler(basePath string) http.Handler {
 	if s.MemberSvc != nil {
 		memberPath, memberHandler := memberv1connect.NewMemberServiceHandler(s.MemberSvc, s.handlerOptions()...)
 		inner.Handle(memberPath, memberHandler)
+	}
+	if s.RoleSvc != nil {
+		rolePath, roleHandler := rolev1connect.NewRoleServiceHandler(s.RoleSvc, s.handlerOptions()...)
+		inner.Handle(rolePath, roleHandler)
 	}
 	if s.InviteSvc != nil {
 		invitePath, inviteHandler := invitev1connect.NewInviteServiceHandler(s.InviteSvc, s.handlerOptions()...)
@@ -254,7 +281,7 @@ func (s *Server) handlerOptions() []connect.HandlerOption {
 	if s.deadline > 0 {
 		ics = append(ics, requestDeadline(s.deadline, s.deadlineExempt))
 	}
-	ics = append(ics, Wrap(s.unexpected), authn.Interceptor(s.authn), tenantFromPrincipal(), s.validator.interceptor())
+	ics = append(ics, Wrap(s.unexpected), authn.Interceptor(s.authn), tenantFromPrincipal(s.authn.Permissions), s.validator.interceptor())
 	return []connect.HandlerOption{
 		connect.WithRecover(s.recoverPanic),
 		connect.WithReadMaxBytes(maxRequestBytes),

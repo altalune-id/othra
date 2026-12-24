@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/config"
+	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/client"
 	"github.com/altalune-id/othra/internal/enduser"
 	"github.com/altalune-id/othra/internal/kernel"
@@ -14,17 +15,19 @@ import (
 	"github.com/altalune-id/othra/internal/kernel/usage"
 	"github.com/altalune-id/othra/internal/oauth/oidc"
 	"github.com/altalune-id/othra/internal/pat"
+	"github.com/altalune-id/othra/internal/project"
 	"github.com/altalune-id/othra/internal/resourceserver"
+	"github.com/altalune-id/othra/internal/user"
 )
 
 const tokenUsageInterval = 10 * time.Minute
 
 func buildPersonalTokens(
-	k kernel.Kernel, cfg config.Config, uow db.Transactor, servers *resourceserver.Service, endUsers *enduser.Service,
+	k kernel.Kernel, cfg config.Config, uow db.Transactor, servers *resourceserver.Service, subjects patSubjects,
 ) (*pat.Service, *usage.Worker) {
 	store := pat.NewStore(k.Pool, cfg.Postgres.Schema, cfg.Postgres.TablePrefix)
 	recorder := usage.New("pat-usage", store, tokenUsageInterval, k.Log)
-	svc := pat.NewService(store, uow, patServers{servers: servers}, patSubjects{endUsers: endUsers}, recorder, k.Reporter.Unexpected).
+	svc := pat.NewService(store, uow, patServers{servers: servers}, subjects, recorder, k.Reporter.Unexpected).
 		WithLogger(orDiscard(k.Log))
 	return svc, recorder
 }
@@ -82,14 +85,38 @@ func (s patServers) found(r *resourceserver.ResourceServer, err error) (pat.Serv
 	return s.toPatServer(r, time.Now()), true, nil
 }
 
-type patSubjects struct{ endUsers *enduser.Service }
+type patSubjects struct {
+	endUsers *enduser.Service
+	projects *project.Service
+	users    *user.Service
+}
 
 func (s patSubjects) Subject(ctx context.Context, p pat.Project, endUserID uuid.UUID) (string, error) {
 	u, err := s.endUsers.EndUser(ctx, enduser.Project{OrgID: p.OrgID, ID: p.ID}, endUserID)
 	if err != nil || u == nil {
 		return "", err
 	}
+	suspended, err := s.suspended(ctx, p, u.Subject)
+	if err != nil || suspended {
+		return "", err
+	}
 	return u.Subject, nil
+}
+
+// SECURITY: only /p/system end users are console people; a tenant's end user is never matched to a console account.
+func (s patSubjects) suspended(ctx context.Context, p pat.Project, subject string) (bool, error) {
+	prj, err := s.projects.Get(ctx, p.ID)
+	if err != nil || !prj.IsSystem() {
+		return false, err
+	}
+	person, err := s.users.ByIDP(ctx, auth.ConsoleIssuer, subject)
+	if user.IsNotFoundError(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return person.Suspended(), nil
 }
 
 type introspectionCallers struct{ servers *resourceserver.Service }

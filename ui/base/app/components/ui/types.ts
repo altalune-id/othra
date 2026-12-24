@@ -22,6 +22,8 @@ export interface Column {
   align?: 'start' | 'end';
   mono?: boolean;
   hideLabel?: boolean;
+  muted?: boolean;
+  width?: string;
 }
 
 export interface KeyValueItem {

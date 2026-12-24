@@ -92,33 +92,19 @@ func TestSetActiveOrg_OnlyAPersonWithALiveSessionSwitches(t *testing.T) {
 	assert.True(t, org.IsNotFoundError(err), "a key never switches: %v", err)
 }
 
-func TestSetActiveOrg_SupportStaffMayEnterAnyOrgOnlyWithOrgSupport(t *testing.T) {
-	for name, support := range map[string]bool{"cloud staff": true, "selfhosted operator": false} {
-		t.Run(name, func(t *testing.T) {
-			f := newSwitchFixture(t)
-			sys := f.addOrg(t, true)
-			f.join(t, sys, f.person, member.RoleOwner)
-			f.svc.WithOperatorOrgSupport(support)
-			p := f.signedIn(t)
-			require.True(t, p.Operator)
+// SECURITY: staff enter another org only through a recorded support session, never by switching to it.
+func TestSetActiveOrg_StaffNeverEnterAnOrgTheyAreNotIn(t *testing.T) {
+	f := newSwitchFixture(t)
+	sys := f.addOrg(t, true)
+	f.join(t, sys, f.person, member.RoleOwner)
+	f.svc.WithStaff(true)
+	p := f.signedIn(t)
+	require.True(t, p.Staff)
+	require.False(t, p.Operator)
 
-			got, err := f.svc.SetActiveOrg(context.Background(), f.sid, p, f.foreign.ID)
-			if !support {
-				assert.True(t, org.IsNotFoundError(err), "%v", err)
-				assert.Equal(t, f.home.ID, f.stored(t).ActiveOrgID)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, f.foreign.ID, got.ActiveOrgID)
-			assert.Equal(t, member.BuiltinPermissions(member.RoleAdmin), got.Scopes, "staff act as an admin there")
-			again, err := f.svc.Refresh(context.Background(), f.stored(t))
-			require.NoError(t, err)
-			assert.Equal(t, f.foreign.ID, again.ActiveOrgID, "the switch survives the next request")
-
-			_, err = f.svc.SetActiveOrg(context.Background(), f.sid, p, uuid.New())
-			assert.True(t, org.IsNotFoundError(err), "an unknown org stays not found for staff: %v", err)
-		})
-	}
+	_, err := f.svc.SetActiveOrg(context.Background(), f.sid, p, f.foreign.ID)
+	assert.True(t, org.IsNotFoundError(err), "%v", err)
+	assert.Equal(t, f.home.ID, f.stored(t).ActiveOrgID)
 }
 
 // A console session from Othra sign-in switches orgs like a password one, and keeps its /p/system link for sign-out.

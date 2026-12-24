@@ -12,7 +12,10 @@ import (
 	"github.com/altalune-id/othra/internal/consent"
 	"github.com/altalune-id/othra/internal/enduser"
 	"github.com/altalune-id/othra/internal/federation"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/authz"
+	"github.com/altalune-id/othra/internal/kernel/db"
+	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/internal/pat"
 	"github.com/altalune-id/othra/internal/project"
 )
@@ -35,6 +38,11 @@ type SignInMethods interface {
 	SignInMethods(ctx context.Context, p federation.Project, endUserID uuid.UUID) ([]federation.SignInMethod, error)
 }
 
+// EndUserAuditor records an admin's revoke; it joins the transaction on ctx.
+type EndUserAuditor interface {
+	Record(ctx context.Context, e audit.Event) error
+}
+
 // EndUserService is the admin view of a project's end users: read and revoke, through the same services as the portal.
 type EndUserService struct {
 	enduserv1connect.UnimplementedEndUserServiceHandler
@@ -42,6 +50,8 @@ type EndUserService struct {
 	methods SignInMethods
 	slices  AccountSlices
 	refs    ProjectRefs
+	auditor EndUserAuditor
+	uow     db.Transactor
 }
 
 var _ enduserv1connect.EndUserServiceHandler = (*EndUserService)(nil)
@@ -49,6 +59,26 @@ var _ enduserv1connect.EndUserServiceHandler = (*EndUserService)(nil)
 // NewEndUserService builds the admin end-user handler.
 func NewEndUserService(users EndUsers, methods SignInMethods, slices AccountSlices, refs ProjectRefs) *EndUserService {
 	return &EndUserService{users: users, methods: methods, slices: slices, refs: refs}
+}
+
+// WithAuditor sets where revokes are recorded and the unit of work each one commits in.
+func (s *EndUserService) WithAuditor(a EndUserAuditor, uow db.Transactor) *EndUserService {
+	s.auditor, s.uow = a, uow
+	return s
+}
+
+func (s *EndUserService) audited(
+	ctx context.Context, t adminTarget, action string, detail map[string]string, revoke func(ctx context.Context) error,
+) error {
+	ctx = tenant.WithProject(tenant.WithOrg(ctx, t.orgID), t.projectID)
+	return s.uow.RunInTx(ctx, func(ctx context.Context) error {
+		if err := revoke(ctx); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, audit.Event{
+			OrgID: t.orgID, ProjectID: t.projectID, Action: action, TargetKind: "end_user", TargetID: t.user.Subject, Detail: detail,
+		})
+	})
 }
 
 type adminTarget struct {
@@ -147,7 +177,11 @@ func (s *EndUserService) RevokeEndUserSession(
 	if err != nil {
 		return nil, err
 	}
-	if err := s.users.EndUserSession(ctx, t.enduser(), t.user.ID, req.Msg.GetSessionId()); err != nil {
+	err = s.audited(ctx, t, "end_user.session_revoked", map[string]string{"session_id": req.Msg.GetSessionId()},
+		func(ctx context.Context) error {
+			return s.users.EndUserSession(ctx, t.enduser(), t.user.ID, req.Msg.GetSessionId())
+		})
+	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&enduserv1.RevokeEndUserSessionResponse{}), nil
@@ -162,7 +196,11 @@ func (s *EndUserService) DisconnectEndUserApp(
 		return nil, err
 	}
 	p := consent.Project{OrgID: t.orgID, ID: t.projectID, PublicID: t.projectPublicID}
-	if err := s.slices.Apps.Disconnect(ctx, p, t.user.ID, t.user.Subject, req.Msg.GetClientId()); err != nil {
+	err = s.audited(ctx, t, "end_user.app_disconnected", map[string]string{"client_id": req.Msg.GetClientId()},
+		func(ctx context.Context) error {
+			return s.slices.Apps.Disconnect(ctx, p, t.user.ID, t.user.Subject, req.Msg.GetClientId())
+		})
+	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&enduserv1.DisconnectEndUserAppResponse{}), nil
@@ -176,8 +214,12 @@ func (s *EndUserService) RevokeEndUserToken(
 	if err != nil {
 		return nil, err
 	}
-	if err := s.slices.Tokens.Revoke(ctx, pat.Project{OrgID: t.orgID, ID: t.projectID, PublicID: t.projectPublicID}, t.user.ID,
-		req.Msg.GetTokenId()); err != nil {
+	p := pat.Project{OrgID: t.orgID, ID: t.projectID, PublicID: t.projectPublicID}
+	err = s.audited(ctx, t, "end_user.token_revoked", map[string]string{"token_id": req.Msg.GetTokenId()},
+		func(ctx context.Context) error {
+			return s.slices.Tokens.Revoke(ctx, p, t.user.ID, req.Msg.GetTokenId())
+		})
+	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&enduserv1.RevokeEndUserTokenResponse{}), nil

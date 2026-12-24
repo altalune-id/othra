@@ -48,4 +48,13 @@ describe('appModal', () => {
   it('has no name without a title', () => {
     expect(render({ open: true }).get('dialog').attributes('aria-labelledby')).toBeUndefined();
   });
+
+  it('widens the box and keeps the footer in view only when asked', () => {
+    const asked = mount(AppModal, { props: { open: true, wide: true, stickyFooter: true } });
+    expect(asked.get('.modal-box').classes()).toContain('max-w-3xl');
+    expect(asked.get('.modal-action').classes()).toEqual(expect.arrayContaining(['sticky', '-bottom-6', 'border-t', 'bg-base-100']));
+    const plain = mount(AppModal, { props: { open: true } });
+    expect(plain.get('.modal-box').classes()).not.toContain('max-w-3xl');
+    expect(plain.get('.modal-action').classes()).not.toContain('sticky');
+  });
 });

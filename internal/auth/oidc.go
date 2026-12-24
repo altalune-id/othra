@@ -14,6 +14,8 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/auth/views"
+	"github.com/altalune-id/othra/internal/kernel/authn"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/user"
 	"github.com/altalune-id/othra/internal/web/layout"
@@ -290,6 +292,9 @@ func (h *Web) signInFailed(w http.ResponseWriter, r *http.Request, err error, em
 	status := http.StatusBadRequest
 	if IsNoConsoleAccountError(err) {
 		status = http.StatusForbidden
+	}
+	if limits.IsReachedError(err) || authn.IsSuspendedError(err) {
+		status, v.Message = http.StatusForbidden, ae.Message()
 	}
 	if IsNoConsoleAccountError(err) || IsIdentityConflictError(err) {
 		v.AnotherURL = h.switchAccountURL(returnTo)

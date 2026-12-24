@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/authn"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/testutil/fakes"
 	"github.com/altalune-id/othra/internal/web"
@@ -394,4 +395,21 @@ func cookieNamed(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 		}
 	}
 	return nil
+}
+
+func (f *fakeAuth) RefreshSession(ctx context.Context, _ string, p session.Principal) (session.Principal, error) {
+	return f.Refresh(ctx, p)
+}
+
+func TestLogin_SuspendedIsForbidden(t *testing.T) {
+	f := newLoginFixture(t, "")
+	f.auth.loginErr = &authn.SuspendedError{Contact: "help@example.com"}
+	rec := f.do(loginPost("", url.Values{"email": {"ada@example.com"}, "password": {"correct horse battery"}}))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "This account is suspended. Contact help@example.com.")
+	assert.Nil(t, cookieNamed(rec, session.CookieName))
+
+	rec = f.do(jsonLogin("", url.Values{"email": {"ada@example.com"}, "password": {"correct horse battery"}}))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.JSONEq(t, `{"code":"AUT008","message":"This account is suspended. Contact help@example.com."}`, rec.Body.String())
 }

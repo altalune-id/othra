@@ -35,6 +35,7 @@ import (
 	webhookv1connect "github.com/altalune-id/othra/gen/go/webhook/v1/webhookv1connect"
 	"github.com/altalune-id/othra/internal/apikey"
 	"github.com/altalune-id/othra/internal/kernel"
+	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/events"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
@@ -47,6 +48,7 @@ import (
 
 type apiFixture struct {
 	db     *sql.DB
+	pool   db.Pool
 	svcs   *Services
 	url    string
 	mcpURL string
@@ -60,7 +62,15 @@ func newAPIFixture(t *testing.T) *apiFixture {
 	return startAPIFixture(t, nil)
 }
 
-func startAPIFixture(t *testing.T, idp *oidcrptest.IDP) *apiFixture {
+func newCloudAPIFixture(t *testing.T) *apiFixture {
+	t.Helper()
+	return startAPIFixture(t, nil, func(cfg *config.Config) {
+		cfg.Mode = config.ModeCloud
+		cfg.Auth.Password.Enabled = new(true)
+	})
+}
+
+func startAPIFixture(t *testing.T, idp *oidcrptest.IDP, configure ...func(*config.Config)) *apiFixture {
 	t.Helper()
 	cfg := devLocalConfig()
 	cfg.HTTP.StateSecret = strings.Repeat("s", 40)
@@ -71,6 +81,9 @@ func startAPIFixture(t *testing.T, idp *oidcrptest.IDP) *apiFixture {
 	if idp != nil {
 		cfg.HTTP.BaseURL = "https://othra.example.com"
 		cfg.MCP.AppsUI = true
+	}
+	for _, fn := range configure {
+		fn(&cfg)
 	}
 	svc, sqlDB, schemaName := pgtest.MigratedRLS(t)
 	cfg.Postgres.Schema = schemaName
@@ -99,7 +112,7 @@ func startAPIFixture(t *testing.T, idp *oidcrptest.IDP) *apiFixture {
 		mcp:             buildMCPHandler(mcpServer, svcs, mcpResource, testLogger()),
 		mcpDocs:         mcpDocs,
 		routes:          buildRoutes(cfg, svcs, nil, nil, nil),
-		session:         buildSessionMiddleware(svcs, nil),
+		session:         buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil),
 		installRequired: required,
 	})
 	ts := httptest.NewServer(h)
@@ -109,7 +122,7 @@ func startAPIFixture(t *testing.T, idp *oidcrptest.IDP) *apiFixture {
 	require.NoError(t, err)
 	sys, err := svcs.Orgs.System(t.Context())
 	require.NoError(t, err)
-	return &apiFixture{db: sqlDB, svcs: svcs, url: ts.URL + "/api", mcpURL: ts.URL + "/mcp", owner: owner, orgID: sys.PublicID, sysID: sys.ID}
+	return &apiFixture{db: sqlDB, pool: svc, svcs: svcs, url: ts.URL + "/api", mcpURL: ts.URL + "/mcp", owner: owner, orgID: sys.PublicID, sysID: sys.ID}
 }
 
 func (f *apiFixture) saveOrg(t *testing.T, o *org.Org) error {
@@ -177,7 +190,7 @@ func TestAPI_WhoamiForEveryCredential(t *testing.T) {
 	got, err = f.whoami(t, "Cookie", session.CookieName+"="+session.Sign(f.svcs.StateSecret, sid))
 	require.NoError(t, err)
 	assert.Equal(t, "local", got.GetSource())
-	assert.True(t, got.GetOperator())
+	assert.False(t, got.GetOperator(), "selfhosted has no staff")
 
 	_, err = f.whoami(t, "", "")
 	assert.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
@@ -400,12 +413,18 @@ func (f *apiFixture) personCookieIn(t *testing.T, orgID uuid.UUID, email string,
 	require.NoError(t, err)
 	_, err = f.svcs.Members.Add(ctx, orgID, u.ID, role)
 	require.NoError(t, err)
-	p, err := f.svcs.Auth.LoginLocal(ctx, authCredentials(email, "quiet-forest-lamp-9"))
+	cookie, p := f.signInCookie(t, email)
+	return cookie, p, u.ID
+}
+
+func (f *apiFixture) signInCookie(t *testing.T, email string) (string, session.Principal) {
+	t.Helper()
+	p, err := f.svcs.Auth.LoginLocal(t.Context(), authCredentials(email, "quiet-forest-lamp-9"))
 	require.NoError(t, err)
 	sid, err := session.NewID()
 	require.NoError(t, err)
-	require.NoError(t, f.svcs.Sessions.Save(ctx, sid, p, time.Now().Add(time.Hour)))
-	return session.CookieName + "=" + session.Sign(f.svcs.StateSecret, sid), p, u.ID
+	require.NoError(t, f.svcs.Sessions.Save(t.Context(), sid, p, time.Now().Add(time.Hour)))
+	return session.CookieName + "=" + session.Sign(f.svcs.StateSecret, sid), p
 }
 
 func connectCode(t *testing.T, err error) string {
@@ -420,14 +439,14 @@ func connectCode(t *testing.T, err error) string {
 	return det.GetCode()
 }
 
-// SECURITY: in selfhosted the install org is the system org, so its admins are operators; they must still follow their org role there.
+// SECURITY: in selfhosted the install org is the system org; its admins are no operators and follow their org role there.
 func TestAPI_SystemOrgAdminFollowsMemberRules(t *testing.T) {
 	f := newAPIFixture(t)
 	ctx := t.Context()
 	_, _, carol := f.personCookie(t, "carol@example.com", member.RoleOwner)
 	_, _, dave := f.personCookie(t, "dave@example.com", member.RoleMember)
 	bobCookie, bob, _ := f.personCookie(t, "bob@example.com", member.RoleAdmin)
-	require.True(t, bob.Operator, "an admin of the system org is an operator")
+	require.False(t, bob.Operator, "selfhosted has no staff")
 	c := memberv1connect.NewMemberServiceClient(http.DefaultClient, f.url)
 	setRole := func(userID uuid.UUID, role member.Role) error {
 		_, err := c.SetMemberRole(ctx, withCookie(connect.NewRequest(&memberv1.SetMemberRoleRequest{
@@ -450,7 +469,7 @@ func TestAPI_SystemOrgAdminFollowsMemberRules(t *testing.T) {
 	_, err = c.SetMemberRole(ctx, withCookie(connect.NewRequest(&memberv1.SetMemberRoleRequest{
 		OrgId: other.PublicID, UserId: f.userPublicID(t, dave), Role: string(member.RoleAdmin),
 	}), bobCookie))
-	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "selfhosted has no operator support in orgs Bob is not in")
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "selfhosted Bob reaches no org he is not in")
 
 	sys := f.sysID
 	for id, want := range map[uuid.UUID]member.Role{bob.UserID: member.RoleAdmin, f.owner.ID: member.RoleOwner, carol: member.RoleOwner, dave: member.RoleMember} {

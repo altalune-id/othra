@@ -433,20 +433,6 @@ func TestProjectStore_ConcurrentSameSlugExactlyOneWins(t *testing.T) {
 	assert.Len(t, all, 1)
 }
 
-func TestProjectStore_ByPublicID(t *testing.T) {
-	f := newProjectFixture(t)
-	p := newProject(t, f.seedOrg(t, "acme"), "web", uuid.Nil)
-	require.NoError(t, f.projects.Save(tenant.Into(t.Context(), tenant.Context{OrgID: p.OrgID}), p))
-
-	got, err := f.projects.ByPublicID(tenant.Into(t.Context(), tenant.Context{OrgID: p.OrgID}), p.PublicID)
-	require.NoError(t, err)
-	assert.Equal(t, p.ID, got.ID)
-	for _, bad := range []string{"", "nope", p.ID.String()} {
-		_, err = f.projects.ByPublicID(t.Context(), bad)
-		assert.True(t, project.IsNotFoundError(err), "%q is not a public id", bad)
-	}
-}
-
 func TestProjectStore_RefByPublicID(t *testing.T) {
 	f := newProjectFixture(t)
 	p := newProject(t, f.seedOrg(t, "acme"), "web", uuid.Nil)
@@ -455,8 +441,13 @@ func TestProjectStore_RefByPublicID(t *testing.T) {
 	got, err := f.projects.RefByPublicID(f.in(p.OrgID), p.PublicID)
 	require.NoError(t, err)
 	assert.Equal(t, project.Ref{ID: p.ID, OrgID: p.OrgID, Slug: "web", OrgSlug: "acme"}, *got)
-	_, err = f.projects.RefByPublicID(f.in(uuid.New()), p.PublicID)
-	assert.True(t, project.IsNotFoundError(err), "another org's project is not found")
+	got, err = f.projects.RefByPublicID(f.in(uuid.New()), p.PublicID)
+	require.NoError(t, err, "any org's project resolves, so reach is checked in its org")
+	assert.Equal(t, p.OrgID, got.OrgID)
+	for _, bad := range []string{"", "nope", p.ID.String()} {
+		_, err = f.projects.RefByPublicID(t.Context(), bad)
+		assert.True(t, project.IsNotFoundError(err), "%q is not a public id", bad)
+	}
 }
 
 func pgCode(err error) string {
@@ -686,4 +677,18 @@ func TestProjectStore_ResolveIssuer(t *testing.T) {
 	assert.Equal(t, logo.ObjectKey, i.LogoKey)
 	_, err = f.projects.ResolveIssuer(context.Background(), "ACME-WEB")
 	assert.True(t, project.IsNotFoundError(err), "handles are exact")
+}
+
+func TestProjectStore_CountIsPerOrg(t *testing.T) {
+	f := newProjectFixture(t)
+	ctx := t.Context()
+	orgID, other := f.seedOrg(t, "acme"), f.seedOrg(t, "other")
+	for _, slug := range []string{"one", "two"} {
+		require.NoError(t, f.projects.Save(tenant.Into(ctx, tenant.Context{OrgID: orgID}), newProject(t, orgID, slug, uuid.Nil)))
+	}
+	require.NoError(t, f.projects.Save(tenant.Into(ctx, tenant.Context{OrgID: other}), newProject(t, other, "one", uuid.Nil)))
+
+	n, err := f.projects.Count(tenant.Into(ctx, tenant.Context{OrgID: orgID}), orgID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), n)
 }

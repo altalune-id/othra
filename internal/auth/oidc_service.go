@@ -36,6 +36,9 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCSignIn) (session.Princip
 	if err != nil {
 		return session.Principal{}, err
 	}
+	if u.Suspended() {
+		return session.Principal{}, s.suspended()
+	}
 	if !s.deps.OpenSignup {
 		ms, err := s.deps.Members.ListByUser(ctx, u.ID)
 		if err != nil {
@@ -47,7 +50,7 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCSignIn) (session.Princip
 	}
 	p := principalOf(u, s.now())
 	p.Source, p.IDPIssuer, p.IDPSubject, p.IDToken = session.SourceOIDC, ConsoleIssuer, in.Subject, in.IDToken
-	return s.Refresh(ctx, p)
+	return s.signedIn(ctx, p)
 }
 
 // SECURITY: an email links only an unlinked account, once; a link is never re-pointed, so a console account can't be taken over.

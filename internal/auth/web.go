@@ -15,6 +15,7 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/auth/views"
+	"github.com/altalune-id/othra/internal/kernel/authn"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/user"
 	"github.com/altalune-id/othra/internal/web/layout"
@@ -194,6 +195,17 @@ func (h *Web) postLogin(w http.ResponseWriter, r *http.Request) {
 			Email: email, ReturnTo: layout.SanitizeReturnTo(h.kit.BasePath, returnTo), Error: loginFailed, ForgotURL: h.forgotURL(),
 		}
 		h.kit.Render(w, r, http.StatusUnauthorized, views.Login(h.kit.Layout("Sign in"), view))
+		return
+	case authn.IsSuspendedError(err) && wantsJSON:
+		ae, _ := apperror.AsAppError(err)
+		writeJSON(w, http.StatusForbidden, map[string]string{"code": string(ae.Code()), "message": ae.Message()})
+		return
+	case authn.IsSuspendedError(err):
+		ae, _ := apperror.AsAppError(err)
+		view := views.LoginData{
+			Email: email, ReturnTo: layout.SanitizeReturnTo(h.kit.BasePath, returnTo), Error: ae.Message(), ForgotURL: h.forgotURL(),
+		}
+		h.kit.Render(w, r, http.StatusForbidden, views.Login(h.kit.Layout("Sign in"), view))
 		return
 	case err != nil:
 		h.kit.Fail(w, r, "web: login", err)

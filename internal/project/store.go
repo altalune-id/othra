@@ -16,7 +16,7 @@ type Store interface {
 // Reader reads Project aggregates; implementations may use a read replica.
 type Reader interface {
 	ByID(ctx context.Context, id uuid.UUID) (*Project, error)
-	ByPublicID(ctx context.Context, publicID string) (*Project, error)
+	// RefByPublicID names a project of any org; the caller checks reach before it reads more.
 	RefByPublicID(ctx context.Context, publicID string) (*Ref, error)
 	BySlug(ctx context.Context, orgID uuid.UUID, slug string) (*Project, error)
 	List(ctx context.Context, orgID uuid.UUID) ([]*Project, error)
@@ -24,6 +24,8 @@ type Reader interface {
 	IssuerHandleExists(ctx context.Context, handle string) (bool, error)
 	// ResolveIssuer finds the project behind handle before any tenant scope exists.
 	ResolveIssuer(ctx context.Context, handle string) (*Issuer, error)
+	// Count counts orgID's projects, the console project aside.
+	Count(ctx context.Context, orgID uuid.UUID) (int64, error)
 }
 
 // Writer writes Project aggregates.

@@ -2,6 +2,7 @@
 import AppShell from '#base/components/ui/AppShell.vue';
 import AccountSidebar from '~/components/account/AccountSidebar.vue';
 import ConsoleTopBar from '~/components/layout/ConsoleTopBar.vue';
+import ProjectReadOnlyNote from '~/components/project/ProjectReadOnlyNote.vue';
 import { useAuthStore } from '~/stores/auth';
 import { useOrgsStore } from '~/stores/orgs';
 import { useUIStore } from '~/stores/ui';
@@ -23,7 +24,10 @@ await Promise.all([auth.load(), orgs.ensureLoaded()]);
   <AppShell v-model:open="ui.navOpen" :close-label="t('nav.close_menu')" full breakpoint="lg">
     <ConsoleTopBar />
     <main class="min-w-0 flex-1 p-4 lg:p-6">
-      <NuxtPage />
+      <ProjectReadOnlyNote v-if="auth.me?.support" class="mb-4" />
+      <fieldset class="contents" :disabled="!!auth.me?.support">
+        <NuxtPage />
+      </fieldset>
     </main>
     <template #sidebar>
       <AccountSidebar />

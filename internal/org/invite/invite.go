@@ -41,22 +41,25 @@ const (
 
 // Invite asks one email to join one org with a role.
 type Invite struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	PublicID    string
-	Email       string
-	Role        member.Role
-	TokenHash   string
-	Draft       bool
-	EmailOnly   bool
-	InvitedBy   uuid.UUID
-	InviterName string
-	ExpiresAt   time.Time
-	AcceptedAt  *time.Time
-	AcceptedBy  uuid.UUID
-	RevokedAt   *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID       uuid.UUID
+	OrgID    uuid.UUID
+	PublicID string
+	Email    string
+	Role     member.Role
+	RoleID   uuid.UUID
+	// RolePublicID names the custom role on the wire; listed invites carry it.
+	RolePublicID string
+	TokenHash    string
+	Draft        bool
+	EmailOnly    bool
+	InvitedBy    uuid.UUID
+	InviterName  string
+	ExpiresAt    time.Time
+	AcceptedAt   *time.Time
+	AcceptedBy   uuid.UUID
+	RevokedAt    *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 
 	unsaved bool
 }
@@ -90,7 +93,7 @@ func (i *Invite) issue(now time.Time) (string, error) {
 }
 
 func (i *Invite) draft(now time.Time) {
-	i.TokenHash, i.Draft, i.Role = "", true, member.RoleMember
+	i.TokenHash, i.Draft, i.Role, i.RoleID = "", true, member.RoleMember, uuid.Nil
 	i.ExpiresAt, i.UpdatedAt = now.UTC().Add(DraftTTL), now.UTC()
 }
 
@@ -140,6 +143,7 @@ type inviteRow struct {
 	RevokedAt  *time.Time     `alias:"invites.revoked_at"`
 	CreatedAt  time.Time      `alias:"invites.created_at"`
 	UpdatedAt  time.Time      `alias:"invites.updated_at"`
+	RoleID     uuid.NullUUID  `alias:"invites.role_id"`
 }
 
 func (r *inviteRow) toInvite() *Invite {
@@ -147,7 +151,7 @@ func (r *inviteRow) toInvite() *Invite {
 		ID: r.ID, OrgID: r.OrgID, PublicID: r.PublicID, Email: r.Email, Role: member.Role(r.Role),
 		TokenHash: r.TokenHash.String, Draft: r.Draft, EmailOnly: r.EmailOnly, InvitedBy: r.InvitedBy.UUID, ExpiresAt: r.ExpiresAt,
 		AcceptedAt: r.AcceptedAt, AcceptedBy: r.AcceptedBy.UUID, RevokedAt: r.RevokedAt,
-		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, RoleID: r.RoleID.UUID,
 	}
 }
 
@@ -155,4 +159,5 @@ type listedRow struct {
 	Invite       inviteRow
 	InviterName  sql.NullString `alias:"users.name"`
 	InviterEmail sql.NullString `alias:"users.email"`
+	RolePublicID sql.NullString `alias:"roles.public_id"`
 }

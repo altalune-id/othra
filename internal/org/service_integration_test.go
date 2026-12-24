@@ -51,3 +51,16 @@ func TestService_CreateRunsTheHookInTheSameUnitOfWork(t *testing.T) {
 	_, err = store.ByID(tenant.Into(t.Context(), tenant.Context{OrgID: o.ID}), o.ID)
 	require.NoError(t, err)
 }
+
+func TestOrgAudit_FailedWriteRollsBackTheUpdate(t *testing.T) {
+	store, pool := newOrgStore(t)
+	svc := org.NewService(store, db.NewTransactor(pool), fakes.NoMemberRoles{}, nil, apperror.NewReporter(nil, false).Unexpected)
+	o, err := svc.Create(t.Context(), org.CreateRequest{Slug: "acme", Name: "Acme"})
+	require.NoError(t, err)
+
+	_, err = svc.WithAuditor(&fakes.Auditor{Err: errors.New("audit down")}).Update(t.Context(), o.ID, "Renamed", "acme")
+	require.Error(t, err)
+	got, err := store.ByID(tenant.Into(t.Context(), tenant.Context{OrgID: o.ID}), o.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Acme", got.Name, "the rename rolled back with the audit row")
+}

@@ -2,6 +2,7 @@ import type { Interceptor } from '@connectrpc/connect';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { createRedirectOnce, isUnauthenticated } from '#base/lib/auth/unauthenticated';
+import { AdminService } from '#gen/admin/v1/admin_pb';
 import { APIKeyService } from '#gen/apikey/v1/apikey_pb';
 import { AuthService } from '#gen/auth/v1/auth_pb';
 import { ClientService } from '#gen/client/v1/client_pb';
@@ -12,6 +13,7 @@ import { MemberService } from '#gen/member/v1/member_pb';
 import { OrgService } from '#gen/org/v1/org_pb';
 import { ProjectService } from '#gen/project/v1/project_pb';
 import { ResourceServerService } from '#gen/resourceserver/v1/resourceserver_pb';
+import { RoleService } from '#gen/role/v1/role_pb';
 import { UpstreamService } from '#gen/upstream/v1/upstream_pb';
 import { WebhookService } from '#gen/webhook/v1/webhook_pb';
 import { loginURL } from '~/lib/auth/urls';
@@ -48,6 +50,8 @@ export default defineNuxtPlugin({
         apiKeyClient: createClient(APIKeyService, transport),
         webhookClient: createClient(WebhookService, transport),
         memberClient: createClient(MemberService, transport),
+        roleClient: createClient(RoleService, transport),
+        adminClient: createClient(AdminService, transport),
         inviteClient: createClient(InviteService, transport),
         signingKeyClient: createClient(SigningKeyService, transport),
         clientClient: createClient(ClientService, transport),

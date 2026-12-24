@@ -3,11 +3,13 @@ package client
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/secret"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
@@ -29,6 +31,7 @@ type Service struct {
 	now        func() time.Time
 	newSecret  func() (plaintext, hash, hint string, err error)
 	log        *slog.Logger
+	auditor    Auditor
 
 	fetcher          MetadataFetcher
 	links            Links
@@ -55,6 +58,12 @@ func (s *Service) WithLogger(log *slog.Logger) *Service {
 
 func scope(ctx context.Context, orgID, projectID uuid.UUID) context.Context {
 	return tenant.WithProject(tenant.WithOrg(ctx, orgID), projectID)
+}
+
+// WithAuditor sets where admin changes are recorded.
+func (s *Service) WithAuditor(a Auditor) *Service {
+	s.auditor = a
+	return s
 }
 
 // Create registers a client of kind with settings and locks the project's issuer handle in the same unit of work.
@@ -84,7 +93,10 @@ func (s *Service) Create(ctx context.Context, orgID, projectID uuid.UUID, kind K
 		if err := s.store.Insert(ctx, c); err != nil {
 			return err
 		}
-		return s.issuer.LockIssuerHandle(ctx, projectID)
+		if err := s.issuer.LockIssuerHandle(ctx, projectID); err != nil {
+			return err
+		}
+		return s.record(ctx, "client.created", c, map[string]string{"kind": string(kind)})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "client: create", err)
@@ -173,7 +185,10 @@ func (s *Service) Update(ctx context.Context, orgID, projectID uuid.UUID, public
 		}
 		c.UpdatedAt = s.now().UTC()
 		out = c
-		return s.store.Update(ctx, c)
+		if err := s.store.Update(ctx, c); err != nil {
+			return err
+		}
+		return s.record(ctx, "client.updated", c, nil)
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "client: update", err)
@@ -192,7 +207,10 @@ func (s *Service) Delete(ctx context.Context, orgID, projectID uuid.UUID, public
 		case c.System:
 			return &SystemManagedError{}
 		}
-		return s.store.Delete(ctx, projectID, c.ID)
+		if err := s.store.Delete(ctx, projectID, c.ID); err != nil {
+			return err
+		}
+		return s.record(ctx, "client.deleted", c, nil)
 	})
 	if err != nil {
 		return s.errOrReport(ctx, "client: delete", err)
@@ -242,7 +260,8 @@ func (s *Service) Authenticate(ctx context.Context, orgID, projectID uuid.UUID, 
 
 // GenerateSecret gives a web client without a current secret a new one and returns its plaintext once.
 func (s *Service) GenerateSecret(ctx context.Context, orgID, projectID uuid.UUID, publicID string) (*Client, string, error) {
-	return s.issueSecret(ctx, orgID, projectID, publicID, "client: generate secret", func(_ context.Context, c *Client, _ time.Time) error {
+	const op, action = "client: generate secret", "client.secret_created"
+	return s.issueSecret(ctx, orgID, projectID, publicID, op, action, func(_ context.Context, c *Client, _ time.Time) error {
 		if _, ok := c.CurrentSecret(); ok {
 			return &SecretExistsError{}
 		}
@@ -254,7 +273,8 @@ func (s *Service) GenerateSecret(ctx context.Context, orgID, projectID uuid.UUID
 func (s *Service) RotateSecret(
 	ctx context.Context, orgID, projectID uuid.UUID, publicID string, grace time.Duration,
 ) (*Client, string, error) {
-	return s.issueSecret(ctx, orgID, projectID, publicID, "client: rotate secret", func(ctx context.Context, c *Client, now time.Time) error {
+	const op, action = "client: rotate secret", "client.secret_rotated"
+	return s.issueSecret(ctx, orgID, projectID, publicID, op, action, func(ctx context.Context, c *Client, now time.Time) error {
 		r := secret.Rotate(c.Secrets, grace, now)
 		for _, id := range r.Expire {
 			if err := s.store.ExpireSecret(ctx, c.ProjectID, c.ID, id, r.At); err != nil {
@@ -266,7 +286,7 @@ func (s *Service) RotateSecret(
 }
 
 func (s *Service) issueSecret(
-	ctx context.Context, orgID, projectID uuid.UUID, publicID, message string,
+	ctx context.Context, orgID, projectID uuid.UUID, publicID, message, action string,
 	before func(ctx context.Context, c *Client, now time.Time) error,
 ) (*Client, string, error) {
 	ctx = scope(ctx, orgID, projectID)
@@ -297,8 +317,11 @@ func (s *Service) issueSecret(
 			return err
 		}
 		out, err = s.store.ByPublicID(ctx, projectID, publicID, now)
+		if err != nil {
+			return err
+		}
 		plaintext = pt
-		return err
+		return s.record(ctx, action, out, map[string]string{"secret_id": issued.PublicID})
 	})
 	if err != nil {
 		return nil, "", s.errOrReport(ctx, message, err)
@@ -330,8 +353,10 @@ func (s *Service) RevokeSecret(ctx context.Context, orgID, projectID uuid.UUID, 
 		if err := s.store.DeleteSecrets(ctx, c.ProjectID, c.ID, []uuid.UUID{target.ID}, now); err != nil {
 			return err
 		}
-		out, err = s.store.ByPublicID(ctx, projectID, publicID, now)
-		return err
+		if out, err = s.store.ByPublicID(ctx, projectID, publicID, now); err != nil {
+			return err
+		}
+		return s.record(ctx, "client.secret_revoked", out, map[string]string{"secret_id": secretPublicID})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "client: revoke secret", err)
@@ -353,6 +378,17 @@ func secretsAllowed(c *Client, err error) error {
 		return &NoSecretError{}
 	}
 	return nil
+}
+
+func (s *Service) record(ctx context.Context, action string, c *Client, detail map[string]string) error {
+	if s.auditor == nil {
+		return nil
+	}
+	out := map[string]string{"name": c.Name}
+	maps.Copy(out, detail)
+	return s.auditor.Record(ctx, audit.Event{
+		OrgID: c.OrgID, ProjectID: c.ProjectID, Action: action, TargetKind: "client", TargetID: c.PublicID, Detail: out,
+	})
 }
 
 func (s *Service) errOrReport(ctx context.Context, message string, err error) error {

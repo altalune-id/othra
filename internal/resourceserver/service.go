@@ -3,7 +3,9 @@ package resourceserver
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/secret"
@@ -38,6 +41,7 @@ type Service struct {
 	unexpected apperror.UnexpectedFunc
 	now        func() time.Time
 	log        *slog.Logger
+	auditor    Auditor
 
 	mu     sync.Mutex
 	manual map[uuid.UUID]time.Time
@@ -67,6 +71,12 @@ func NewService(d Deps, cfg Config) *Service {
 // WithLogger sets where trust and verification changes are logged.
 func (s *Service) WithLogger(log *slog.Logger) *Service {
 	s.log = log
+	return s
+}
+
+// WithAuditor sets where admin changes are recorded.
+func (s *Service) WithAuditor(a Auditor) *Service {
+	s.auditor = a
 	return s
 }
 
@@ -135,7 +145,10 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*ResourceServe
 		if err := s.issuers.LockIssuerHandle(ctx, req.ProjectID); err != nil {
 			return err
 		}
-		return s.store.Insert(ctx, r)
+		if err := s.store.Insert(ctx, r); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.created", r, map[string]string{"trusted": strconv.FormatBool(r.Trusted)})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: create", err)
@@ -312,7 +325,10 @@ func (s *Service) Update(
 		}
 		r.Name, r.Scopes, r.Descriptions, r.UpdatedAt = strings.TrimSpace(name), scopes, descriptions, s.now().UTC()
 		out = r
-		return s.store.Update(ctx, r)
+		if err := s.store.Update(ctx, r); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.updated", r, nil)
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: update", err)
@@ -379,7 +395,10 @@ func (s *Service) Delete(ctx context.Context, orgID, projectID uuid.UUID, public
 		if db.IsForeignKeyViolation(err) {
 			return &LinkedError{}
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.deleted", r, nil)
 	})
 	if err != nil {
 		return s.errOrReport(ctx, "resourceserver: delete", err)
@@ -419,7 +438,10 @@ func (s *Service) Verify(ctx context.Context, orgID, projectID uuid.UUID, public
 		locked.Pass(s.now().UTC())
 		locked.UpdatedAt = *locked.LastCheckedAt
 		out = locked
-		return s.store.Update(ctx, locked)
+		if err := s.store.Update(ctx, locked); err != nil || before == locked.State {
+			return err
+		}
+		return s.record(ctx, "resource_server.verified", locked, nil)
 	})
 	if err != nil {
 		return nil, nil, s.errOrReport(ctx, "resourceserver: verify", err)
@@ -474,7 +496,10 @@ func (s *Service) SetTrust(
 			return err
 		}
 		r.UpdatedAt, changed = now, true
-		return s.store.Update(ctx, r)
+		if err := s.store.Update(ctx, r); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.trust_set", r, map[string]string{"trusted": strconv.FormatBool(trusted)})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: trust", err)
@@ -596,13 +621,17 @@ func (s *Service) writeLink(
 			CreatedAt: now, UpdatedAt: now,
 		}
 		if create {
-			return s.store.UpsertLink(ctx, out)
+			err = s.store.UpsertLink(ctx, out)
+		} else {
+			var ok bool
+			if ok, err = s.store.UpdateLink(ctx, out); err == nil && !ok {
+				return &NotFoundError{}
+			}
 		}
-		ok, err := s.store.UpdateLink(ctx, out)
-		if err == nil && !ok {
-			return &NotFoundError{}
+		if err != nil {
+			return err
 		}
-		return err
+		return s.record(ctx, "resource_server.link_set", r, map[string]string{"client_id": clientPublicID, "scopes": strings.Join(pins, " ")})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: link", err)
@@ -635,7 +664,13 @@ func (s *Service) UnlinkClient(ctx context.Context, orgID, projectID uuid.UUID, 
 	if err != nil {
 		return s.errOrReport(ctx, "resourceserver: unlink", err)
 	}
-	if err := s.store.DeleteLink(ctx, projectID, c.ID, r.ID); err != nil {
+	err = s.uow.RunInTx(ctx, func(ctx context.Context) error {
+		if err := s.store.DeleteLink(ctx, projectID, c.ID, r.ID); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.link_removed", r, map[string]string{"client_id": clientPublicID})
+	})
+	if err != nil {
 		return s.errOrReport(ctx, "resourceserver: unlink", err)
 	}
 	return nil
@@ -713,6 +748,17 @@ func (s *Service) logTrust(ctx context.Context, r *ResourceServer, trusted bool,
 	s.log.LogAttrs(ctx, slog.LevelInfo, "resourceserver: trust changed", attrs...)
 }
 
+func (s *Service) record(ctx context.Context, action string, r *ResourceServer, detail map[string]string) error {
+	if s.auditor == nil {
+		return nil
+	}
+	out := map[string]string{"name": r.Name, "identifier": r.Identifier}
+	maps.Copy(out, detail)
+	return s.auditor.Record(ctx, audit.Event{
+		OrgID: r.OrgID, ProjectID: r.ProjectID, Action: action, TargetKind: "resource_server", TargetID: r.PublicID, Detail: out,
+	})
+}
+
 func (s *Service) errOrReport(ctx context.Context, message string, err error) error {
 	if IsExpectedError(err) || authz.IsForbiddenError(err) {
 		return err
@@ -764,7 +810,12 @@ func (s *Service) SetAdmission(ctx context.Context, orgID, projectID uuid.UUID, 
 			return err
 		}
 		out = r
-		return s.repinMetadataClients(ctx, r)
+		if err := s.repinMetadataClients(ctx, r); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.admission_set", r, map[string]string{
+			"accept": strconv.FormatBool(a.Accept), "hosts": strings.Join(a.Hosts, " "),
+		})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: admission", err)
@@ -931,7 +982,10 @@ func (s *Service) SetPersonalTokenAccess(
 			return &IntrospectionRequiredError{}
 		}
 		out = r
-		return s.store.Update(ctx, r)
+		if err := s.store.Update(ctx, r); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.personal_tokens_set", r, map[string]string{"accept": strconv.FormatBool(accept)})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: personal tokens", err)
@@ -945,7 +999,7 @@ func (s *Service) SetPersonalTokenAccess(
 func (s *Service) GenerateIntrospectionSecret(
 	ctx context.Context, orgID, projectID uuid.UUID, publicID string,
 ) (*ResourceServer, string, error) {
-	return s.issueSecret(ctx, orgID, projectID, publicID, "resourceserver: generate introspection secret",
+	return s.issueSecret(ctx, orgID, projectID, publicID, "resourceserver: generate introspection secret", "resource_server.secret_created",
 		func(_ context.Context, r *ResourceServer, _ time.Time) error {
 			if _, ok := r.CurrentIntrospectionSecret(); ok {
 				return &IntrospectionSecretExistsError{}
@@ -958,7 +1012,7 @@ func (s *Service) GenerateIntrospectionSecret(
 func (s *Service) RotateIntrospectionSecret(
 	ctx context.Context, orgID, projectID uuid.UUID, publicID string, grace time.Duration,
 ) (*ResourceServer, string, error) {
-	return s.issueSecret(ctx, orgID, projectID, publicID, "resourceserver: rotate introspection secret",
+	return s.issueSecret(ctx, orgID, projectID, publicID, "resourceserver: rotate introspection secret", "resource_server.secret_rotated",
 		func(ctx context.Context, r *ResourceServer, now time.Time) error {
 			rot := secret.Rotate(r.IntrospectionSecrets, grace, now)
 			for _, id := range rot.Expire {
@@ -971,7 +1025,7 @@ func (s *Service) RotateIntrospectionSecret(
 }
 
 func (s *Service) issueSecret(
-	ctx context.Context, orgID, projectID uuid.UUID, publicID, message string,
+	ctx context.Context, orgID, projectID uuid.UUID, publicID, message, action string,
 	before func(ctx context.Context, r *ResourceServer, now time.Time) error,
 ) (*ResourceServer, string, error) {
 	ctx = scope(ctx, orgID, projectID)
@@ -1004,7 +1058,10 @@ func (s *Service) issueSecret(
 			return err
 		}
 		out = r
-		return s.withSecrets(ctx, projectID, r)
+		if err := s.withSecrets(ctx, projectID, r); err != nil {
+			return err
+		}
+		return s.record(ctx, action, r, map[string]string{"secret_id": st.PublicID})
 	})
 	if err != nil {
 		return nil, "", s.errOrReport(ctx, message, err)
@@ -1037,7 +1094,10 @@ func (s *Service) RevokeIntrospectionSecret(
 			return err
 		}
 		out = r
-		return s.withSecrets(ctx, projectID, r)
+		if err := s.withSecrets(ctx, projectID, r); err != nil {
+			return err
+		}
+		return s.record(ctx, "resource_server.secret_revoked", r, map[string]string{"secret_id": secretPublicID})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "resourceserver: revoke introspection secret", err)

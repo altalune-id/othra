@@ -21,7 +21,7 @@ Use this when a service needs a database verb its `Store` does not have. The `St
    ```go
    type Reader interface {
        ByID(ctx context.Context, id uuid.UUID) (*Project, error)
-       ByPublicID(ctx context.Context, publicID string) (*Project, error)
+       RefByPublicID(ctx context.Context, publicID string) (*Ref, error)
        BySlug(ctx context.Context, orgID uuid.UUID, slug string) (*Project, error)
        List(ctx context.Context, orgID uuid.UUID) ([]*Project, error)
    }
@@ -30,18 +30,18 @@ Use this when a service needs a database verb its `Store` does not have. The `St
 2. **Postgres.** Reads in `pgreader.go`, writes in `pgwriter.go`, both on `postgresStore` (`postgres.go`). Build with the go-jet builder and the `schema/entity` binding. Every statement runs in a transaction that carries the tenant scope: `db.Read(ctx, s.pool, fn)` for reads (a read-only transaction on the replica), `db.ReadPrimary` for reads that must see the latest commit (authentication, membership, invites, resets), `db.Write` for writes. Each joins the transaction on `ctx` when there is one. A `pgreader.go` never calls `db.Write`, `db.InTx` or `db.RunInTx` (`TestReadersNeverWrite`):
 
    ```go
-   // ByPublicID loads a project by its public id.
-   func (s *postgresStore) ByPublicID(ctx context.Context, publicID string) (*Project, error) {
-       stmt := postgres.SELECT(s.projects.AllColumns).
+   // ByID loads a project by id.
+   func (s *postgresStore) ByID(ctx context.Context, id uuid.UUID) (*Project, error) {
+       stmt := postgres.SELECT(s.columns()).
            FROM(s.projects).
-           WHERE(s.projects.PublicID.EQ(postgres.String(publicID))).
+           WHERE(s.projects.ID.EQ(postgres.UUID(id))).
            LIMIT(1)
        var row projectRow
        if err := db.Read(ctx, s.pool, func(q qrm.DB) error { return stmt.QueryContext(ctx, q, &row) }); err != nil {
            if db.IsNoRows(err) {
-               return nil, &NotFoundError{ID: publicID}
+               return nil, &NotFoundError{ID: id.String()}
            }
-           return nil, fmt.Errorf("project.postgres: ByPublicID: %w", err)
+           return nil, fmt.Errorf("project.postgres: ByID: %w", err)
        }
        return row.toProject(), nil
    }
@@ -78,7 +78,7 @@ Use this when a service needs a database verb its `Store` does not have. The `St
 ## Reference code
 
 - Interfaces: [internal/project/store.go](../../internal/project/store.go) (`Store`, `Reader`, `Writer`)
-- Reads: [internal/project/pgreader.go](../../internal/project/pgreader.go) (`ByID`, `ByPublicID`, `BySlug`, `List`)
+- Reads: [internal/project/pgreader.go](../../internal/project/pgreader.go) (`ByID`, `RefByPublicID`, `BySlug`, `List`)
 - Writes: [internal/project/pgwriter.go](../../internal/project/pgwriter.go) (`Save`, `createdByExpr`), [internal/webhook/pgwriter.go](../../internal/webhook/pgwriter.go) (`Delete`)
 - Guarded upsert and tenant on `ctx`: [internal/webhook/pgwriter.go](../../internal/webhook/pgwriter.go) (`Save`), [internal/webhook/pgreader.go](../../internal/webhook/pgreader.go) (`ByPublicID`)
 - Total order: [internal/apikey/pgreader.go](../../internal/apikey/pgreader.go), [internal/org/member/pgreader.go](../../internal/org/member/pgreader.go)

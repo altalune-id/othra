@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/altalune-id/othra/internal/kernel/authn"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/web"
 	"github.com/altalune-id/othra/internal/web/layout"
@@ -402,4 +404,28 @@ func TestConsoleSignIn_LogoutKeepsTheLastUser(t *testing.T) {
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	req.AddCookie(sid)
 	assert.Nil(t, lastUserOf(t, f.do(req)))
+}
+
+func TestConsoleSignIn_LimitRefusalNotice(t *testing.T) {
+	f := newConsoleFixture(t, false)
+	f.auth.oidcErr = &limits.ReachedError{Key: limits.OrgMembers, Max: 5}
+	c, state := f.start(t, "")
+	rec := f.callback("code=c1&state="+state, c)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "This organization has reached its limit of 5 members and pending invites.")
+	assert.Contains(t, body, "Error code: LIM001")
+	assert.Nil(t, cookieNamed(rec, session.CookieName), "not signed in")
+}
+
+func TestConsoleSignIn_SuspendedNotice(t *testing.T) {
+	f := newConsoleFixture(t, false)
+	f.auth.oidcErr = &authn.SuspendedError{Contact: "help@example.com"}
+	c, state := f.start(t, "")
+	rec := f.callback("code=c1&state="+state, c)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "This account is suspended. Contact help@example.com.")
+	assert.Contains(t, body, "AUT008")
+	assert.Nil(t, cookieNamed(rec, session.CookieName))
 }

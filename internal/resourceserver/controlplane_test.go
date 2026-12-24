@@ -290,7 +290,7 @@ func TestPermissions_MemberReadsOnly(t *testing.T) {
 	allowed := func(p session.Principal, proc string) bool {
 		perms := permission.For(proc)
 		for _, perm := range perms {
-			if !authz.Allowed(p, perm) {
+			if !authz.Admits(p, perm) {
 				return false
 			}
 		}

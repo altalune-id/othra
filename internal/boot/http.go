@@ -85,7 +85,9 @@ func buildAPIHandler(
 		Webhooks: svcs.Webhooks,
 		Users:    svcs.Users,
 		Members:  svcs.Members,
+		Roles:    svcs.Roles,
 		Invites:  svcs.Invites,
+		Admin:    svcs.Admin,
 		Auth:     svcs.Auth,
 		Keys:     svcs.Keys,
 		Clients:  svcs.Clients,
@@ -95,6 +97,8 @@ func buildAPIHandler(
 		EndUsers:        svcs.EndUsers,
 		Federation:      svcs.Federation,
 		Account:         accountSlices(svcs),
+		Audit:           svcs.Audit,
+		Transactor:      svcs.Transactor,
 		Refs:            newPublicIDs(svcs),
 		FileUploads:     svcs.Caps.FileUploads,
 		Passwords:       svcs.Caps.Passwords,
@@ -349,15 +353,16 @@ func cookieSessions(cfg config.Config, svcs *Services) auth.CookieSessions {
 	}
 }
 
-func buildSessionMiddleware(svcs *Services, unexpected apperror.UnexpectedFunc) func(http.Handler) http.Handler {
+func buildSessionMiddleware(basePath string, svcs *Services, unexpected apperror.UnexpectedFunc) func(http.Handler) http.Handler {
 	if svcs == nil || !svcs.Caps.LocalLogin {
 		return nil
 	}
 	return middleware.Session(middleware.SessionConfig{
-		Store:      svcs.Sessions,
-		Secret:     svcs.StateSecret,
-		Auth:       svcs.Auth,
-		Unexpected: unexpected,
+		Store:           svcs.Sessions,
+		Secret:          svcs.StateSecret,
+		Auth:            svcs.Auth,
+		Unexpected:      unexpected,
+		AcceptTermsPath: layout.Path(basePath, "/welcome"),
 	})
 }
 

@@ -9,8 +9,8 @@ type Capabilities struct {
 	OrgCreation  bool
 	EnvGenesis   bool
 	PersonalKeys bool
-	// OperatorOrgSupport lets staff (an operator who is a person) manage, as an admin, the members of an org they do not belong to.
-	OperatorOrgSupport bool
+	// Staff lets owners and admins of the system org act as platform staff: support visits, limits, suspensions.
+	Staff bool
 	// FileUploads lets surfaces offer uploads such as a project logo.
 	FileUploads bool
 	// Passwords is console password sign-in, beside Continue with Othra; off in cloud.
@@ -21,13 +21,13 @@ type Capabilities struct {
 func From(c Config) Capabilities {
 	local := (c.Selfhosted || c.Cloud) && !c.BasicAuth
 	return Capabilities{
-		LocalLogin:         local,
-		BasicAuth:          c.Selfhosted && c.BasicAuth,
-		OrgCreation:        c.Cloud,
-		EnvGenesis:         local && c.EnvGenesis,
-		PersonalKeys:       !c.BasicAuth,
-		OperatorOrgSupport: c.Cloud,
-		FileUploads:        c.FileStorage,
-		Passwords:          local && c.Passwords,
+		LocalLogin:   local,
+		BasicAuth:    c.Selfhosted && c.BasicAuth,
+		OrgCreation:  c.Cloud,
+		EnvGenesis:   local && c.EnvGenesis,
+		PersonalKeys: !c.BasicAuth,
+		Staff:        c.Cloud,
+		FileUploads:  c.FileStorage,
+		Passwords:    local && c.Passwords,
 	}
 }

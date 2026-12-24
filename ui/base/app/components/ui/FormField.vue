@@ -23,9 +23,12 @@ const describedBy = computed(() => [hint && hintId, error && errorId].filter(Boo
       <span v-if="required" class="text-base-content/70">({{ requiredLabel }})</span>
     </label>
     <slot :id="id" :described-by="describedBy" :invalid="!!error" />
-    <p v-if="hint" :id="hintId" class="label whitespace-normal text-xs text-base-content/70">
-      {{ hint }}
-    </p>
+    <div v-if="hint || $slots['hint-end']" class="flex items-start justify-between gap-2">
+      <p v-if="hint" :id="hintId" class="label whitespace-normal text-xs text-base-content/70">
+        {{ hint }}
+      </p>
+      <slot name="hint-end" />
+    </div>
     <FieldError :id="errorId" :message="error" />
   </div>
 </template>
