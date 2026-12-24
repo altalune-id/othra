@@ -28,7 +28,7 @@ builds:
       - -s -w
       - -X github.com/altalune-id/othra/version.Version={{ .Version }}
       - -X github.com/altalune-id/othra/version.Commit={{ .ShortCommit }}
-      - -X github.com/altalune-id/othra/version.BuildTime={{ .Date }}
+      - -X github.com/altalune-id/othra/version.BuildTime={{ .CommitDate }}
 
 archives:
   - id: default
@@ -65,7 +65,9 @@ dockers_v2:
       - "ghcr.io/{{ .Env.GHCR_OWNER }}/othra"
     tags:
       - "{{ .Version }}"
-      - "{{ if not .Prerelease }}latest{{ end }}"
+      - >-
+        {{ if and (not .Prerelease) (eq (envOrDefault "LINE_NEWEST" "true") "true") }}{{ .Major }}.{{ .Minor }}{{ end }}
+      - '{{ if and (not .Prerelease) (eq (envOrDefault "NEWEST_LINE" "true") "true") }}latest{{ end }}'
     platforms:
       - linux/amd64
       - linux/arm64
@@ -76,6 +78,12 @@ dockers_v2:
       org.opencontainers.image.source: "https://github.com/{{ .Env.GITHUB_REPOSITORY }}"
       org.opencontainers.image.created: "{{ .CommitDate }}"
       org.opencontainers.image.licenses: Apache-2.0
+
+docker_signs:
+  - args:
+      - sign
+      - "${artifact}@${digest}"
+      - "--yes"
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
@@ -99,7 +107,13 @@ changelog:
     - title: Others
       order: 999
 
-# owner and repository come from the git remote
 release:
+  github:
+    owner: "{{ .Env.GHCR_OWNER }}"
+    name: "{{ .ProjectName }}"
   draft: false
+  use_existing_draft: true
+  replace_existing_artifacts: true
+  mode: keep-existing
   prerelease: auto
+  make_latest: '{{ envOrDefault "NEWEST_LINE" "true" }}'
