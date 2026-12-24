@@ -80,6 +80,7 @@ func (h *Web) document(slug, override string) http.HandlerFunc {
 			h.o.Kit.Fail(w, r, "web: legal page", err)
 			return
 		}
+		doc = doc.WithContact(h.o.ContactEmail)
 		data := views.DocumentData{
 			Title: doc.Title, HTML: doc.HTML, UpdatedAt: doc.UpdatedAt, Company: h.o.Company, ContactEmail: h.o.ContactEmail,
 		}

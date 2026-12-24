@@ -210,5 +210,9 @@ func (c *Config) validateCompliance() error {
 	if c.Compliance.TermsUpdated().After(time.Now()) {
 		return &InvalidSettingError{Key: "compliance.termsUpdatedAt", Reason: "must not be in the future"}
 	}
+	builtIn := c.Compliance.TermsURL == "" || c.Compliance.PrivacyURL == ""
+	if c.Mode == ModeCloud && builtIn && c.Compliance.ContactEmail == "" {
+		return &MissingSettingError{Keys: "compliance.contactEmail", Reason: "the built-in terms and privacy pages name it in mode=cloud"}
+	}
 	return nil
 }
