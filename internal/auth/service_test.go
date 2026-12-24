@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/org/member"
@@ -128,6 +129,7 @@ func (f *fakeSignIns) RecordSignIn(_ context.Context, id uuid.UUID, at time.Time
 type fixture struct {
 	svc       *Service
 	signIns   *fakeSignIns
+	myInvites *recordedMyInvites
 	users     *fakeUsers
 	members   *fakeMembers
 	orgs      *fakeOrgs
@@ -155,11 +157,13 @@ func newFixture(t *testing.T, basic BasicCredentials) *fixture {
 	f.mail = &fakeMail{}
 	f.system = &fakeSystemSessions{}
 	f.signIns = &fakeSignIns{}
+	f.myInvites = &recordedMyInvites{}
 	f.svc = NewService(Deps{
 		Users: f.users, Members: f.members, Orgs: f.orgs, Projects: f.projects,
 		Sessions: f.sessions, Passwords: f.passwords, Basic: basic,
 		Profiles: fakeProfiles{f.users}, Transactor: fakes.Transactor{}, Mail: f.mail,
 		From: "noreply@example.com", BaseURL: "https://othra.example.com", SystemSessions: f.system, SignIns: f.signIns,
+		MyInvites: f.myInvites,
 	})
 	verify, dummy := f.svc.verify, f.svc.verifyDummy
 	f.svc.verify = func(hash, plain string) error { f.verifies++; return verify(hash, plain) }
@@ -600,4 +604,57 @@ func TestLoginLocal_SignInRecordFailureNeverBlocks(t *testing.T) {
 	p, err := f.svc.LoginLocal(context.Background(), Credentials{Email: "ada@example.com", Password: testPassword})
 	require.NoError(t, err)
 	assert.Equal(t, u.ID, p.UserID)
+}
+
+type recordedMyInvites struct {
+	email    string
+	accepted string
+	list     []PendingInvite
+}
+
+func (r *recordedMyInvites) ForEmail(_ context.Context, email string) ([]PendingInvite, error) {
+	r.email = email
+	return r.list, nil
+}
+
+func (r *recordedMyInvites) Accept(_ context.Context, publicID string, _ uuid.UUID) (uuid.UUID, error) {
+	r.accepted = publicID
+	return uuid.Nil, nil
+}
+
+func TestListMyInvites_UsesTheStoredEmail(t *testing.T) {
+	f := newFixture(t, BasicCredentials{})
+	u := f.addUser(t, "ada@example.com", false)
+	u.IDPIssuer = ConsoleIssuer
+	f.myInvites.list = []PendingInvite{{ID: "inviteOnePublicId0001"}}
+	ctx := session.PrincipalInto(context.Background(), session.Principal{UserID: u.ID, Email: "ADA@Example.com", Source: session.SourceOIDC})
+
+	got, err := f.svc.ListMyInvites(ctx, u.ID)
+	require.NoError(t, err)
+	assert.Equal(t, f.myInvites.list, got)
+	assert.Equal(t, "ada@example.com", f.myInvites.email)
+}
+
+// SECURITY: an account whose email no console sign-in proved neither sees nor accepts invites for that email.
+func TestMyInvites_AnUnprovenEmailMatchesNothing(t *testing.T) {
+	for _, issuer := range []string{"", "https://idp.example.com"} {
+		f := newFixture(t, BasicCredentials{})
+		u := f.addUser(t, "ada@example.com", true)
+		u.IDPIssuer = issuer
+		f.myInvites.list = []PendingInvite{{ID: "inviteOnePublicId0001"}}
+
+		got, err := f.svc.ListMyInvites(t.Context(), u.ID)
+		require.NoError(t, err)
+		assert.Empty(t, got)
+		assert.Empty(t, f.myInvites.email, "no lookup for an unproven email")
+
+		_, err = f.svc.AcceptMyInvite(t.Context(), u.ID, "inviteOnePublicId0001")
+		assert.True(t, authz.IsForbiddenError(err), "got %v", err)
+		assert.Empty(t, f.myInvites.accepted)
+
+		u.IDPIssuer = ConsoleIssuer
+		_, err = f.svc.AcceptMyInvite(t.Context(), u.ID, "inviteOnePublicId0001")
+		require.NoError(t, err)
+		assert.Equal(t, "inviteOnePublicId0001", f.myInvites.accepted)
+	}
 }

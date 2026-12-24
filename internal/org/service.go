@@ -123,25 +123,50 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Org, error) {
 	return o, nil
 }
 
-func (s *Service) checkCreate(ctx context.Context, userID uuid.UUID) error {
+// CanCreate reports whether userID may create another org now: creation is allowed here and their limit has room.
+func (s *Service) CanCreate(ctx context.Context, userID uuid.UUID) (bool, error) {
+	if !s.creationAllowed {
+		return false, nil
+	}
+	exempt, err := s.exempt(ctx, userID)
+	if err == nil && !exempt {
+		err = s.checkCreated(ctx, userID)
+	}
+	if limits.IsReachedError(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, s.errOrReport(ctx, "org: can create", err)
+	}
+	return true, nil
+}
+
+func (s *Service) exempt(ctx context.Context, userID uuid.UUID) (bool, error) {
 	if s.limits == nil || userID == uuid.Nil {
-		return nil
+		return true, nil
 	}
-	if s.staff != nil {
-		staff, err := s.staff.IsStaff(ctx, userID)
-		if err != nil || staff {
-			return err
-		}
+	if s.staff == nil {
+		return false, nil
 	}
-	user := limits.Subject{Kind: limits.SubjectUser, ID: userID}
-	if err := s.limits.Lock(ctx, user); err != nil {
+	return s.staff.IsStaff(ctx, userID)
+}
+
+func (s *Service) checkCreate(ctx context.Context, userID uuid.UUID) error {
+	if exempt, err := s.exempt(ctx, userID); err != nil || exempt {
 		return err
 	}
+	if err := s.limits.Lock(ctx, limits.Subject{Kind: limits.SubjectUser, ID: userID}); err != nil {
+		return err
+	}
+	return s.checkCreated(ctx, userID)
+}
+
+func (s *Service) checkCreated(ctx context.Context, userID uuid.UUID) error {
 	n, err := s.store.CountCreatedBy(ctx, userID)
 	if err != nil {
 		return err
 	}
-	return s.limits.Check(ctx, limits.UserOrgsCreated, user, n)
+	return s.limits.Check(ctx, limits.UserOrgsCreated, limits.Subject{Kind: limits.SubjectUser, ID: userID}, n)
 }
 
 // CreateSystem persists the system org (req.ID when set) without the creation gate or hook; an empty slug becomes "default" if free.

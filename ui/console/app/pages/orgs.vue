@@ -21,7 +21,8 @@ await Promise.all([orgs.ensureLoaded(), auth.load()]);
 const { canCreate } = useOrgCreation();
 const isEmpty = computed(() => !orgs.error && orgs.items.length === 0);
 
-if (isEmpty.value && canCreate.value) {
+const invited = (auth.me?.pendingInviteCount ?? 0) > 0;
+if (isEmpty.value && (canCreate.value || invited)) {
   await navigateTo('/onboarding', { replace: true });
 }
 const emptyLabels = computed(() => ({

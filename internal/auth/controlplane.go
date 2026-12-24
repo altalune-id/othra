@@ -24,6 +24,8 @@ type Profiles interface {
 	SignOutEverywhere(ctx context.Context, userID uuid.UUID) error
 	SetActiveOrg(ctx context.Context, sid string, p session.Principal, orgID uuid.UUID) (session.Principal, error)
 	CreateOwnOrg(ctx context.Context, userID uuid.UUID, name, slug string) (*org.Org, error)
+	ListMyInvites(ctx context.Context, userID uuid.UUID) ([]PendingInvite, error)
+	AcceptMyInvite(ctx context.Context, userID uuid.UUID, publicID string) (uuid.UUID, error)
 }
 
 // AuthService implements auth.v1.AuthService; every id it returns is a public id.
@@ -145,6 +147,47 @@ func (s *AuthService) CreateOwnOrg(
 	return connect.NewResponse(&authv1.CreateOwnOrgResponse{Org: org.OrgProto(o)}), nil
 }
 
+// ListMyInvites lists the live invites addressed to the signed-in person's email in every org.
+func (s *AuthService) ListMyInvites(
+	ctx context.Context, _ *connect.Request[authv1.ListMyInvitesRequest],
+) (*connect.Response[authv1.ListMyInvitesResponse], error) {
+	p, err := invitee(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.profiles.ListMyInvites(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*authv1.MyInvite, 0, len(list))
+	for _, inv := range list {
+		out = append(out, &authv1.MyInvite{
+			Id: inv.ID, OrgId: inv.OrgID, OrgName: inv.OrgName, Role: inv.Role, RoleName: inv.RoleName,
+			InviterName: inv.InviterName, ExpiresAt: timestamppb.New(inv.ExpiresAt),
+		})
+	}
+	return connect.NewResponse(&authv1.ListMyInvitesResponse{Invites: out}), nil
+}
+
+// AcceptMyInvite accepts one of the signed-in person's invites and answers the org it joins.
+func (s *AuthService) AcceptMyInvite(
+	ctx context.Context, req *connect.Request[authv1.AcceptMyInviteRequest],
+) (*connect.Response[authv1.AcceptMyInviteResponse], error) {
+	p, err := invitee(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orgID, err := s.profiles.AcceptMyInvite(ctx, p.UserID, req.Msg.GetInviteId())
+	if err != nil {
+		return nil, err
+	}
+	o, err := s.orgs.Get(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&authv1.AcceptMyInviteResponse{Org: org.OrgProto(o)}), nil
+}
+
 // SupportSessionProto maps a support session and the org it visits to its wire form, every id public.
 func SupportSessionProto(o *org.Org, sup *session.Support) *authv1.SupportSession {
 	return &authv1.SupportSession{
@@ -163,6 +206,15 @@ func person(ctx context.Context) (session.Principal, error) {
 		return session.Principal{}, &authz.ForbiddenError{}
 	}
 	return p, nil
+}
+
+// SECURITY: joining an org widens what a person reaches, so an access token never sees or accepts their invites.
+func invitee(ctx context.Context) (session.Principal, error) {
+	p, err := person(ctx)
+	if err == nil && p.Source == session.SourceToken {
+		return session.Principal{}, &authz.ForbiddenError{}
+	}
+	return p, err
 }
 
 // Whoami describes the request's Principal; a request without one is unauthenticated.
@@ -192,6 +244,11 @@ func (s *AuthService) Whoami(
 		case err == nil:
 			out.UserId, out.Name = u.PublicID, u.Name
 			out.Passwords = s.passwords && u.HasPassword()
+			if p.ActiveOrgID == uuid.Nil {
+				if err := s.landing(ctx, p, out); err != nil {
+					return nil, err
+				}
+			}
 		case !user.IsNotFoundError(err):
 			return nil, err
 		}
@@ -228,4 +285,17 @@ func (s *AuthService) Whoami(
 		}
 	}
 	return connect.NewResponse(out), nil
+}
+
+func (s *AuthService) landing(ctx context.Context, p session.Principal, out *authv1.WhoamiResponse) error {
+	if _, err := invitee(ctx); err != nil || s.profiles == nil {
+		return nil //nolint:nilerr // a key or token has no landing page.
+	}
+	list, err := s.profiles.ListMyInvites(ctx, p.UserID)
+	if err != nil {
+		return err
+	}
+	out.PendingInviteCount = int32(len(list)) //nolint:gosec // G115: at most one live invite per org.
+	out.OrgCreation, err = s.orgs.CanCreate(ctx, p.UserID)
+	return err
 }
