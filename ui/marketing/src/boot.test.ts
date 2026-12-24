@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vite-plus/test';
 
 const html = readFileSync(resolve(import.meta.dirname, '../index.html'), 'utf8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)![1]!;
+const script = html.split('<script>')[1]!.split('</script>')[0]!;
 
 function boot(stored: string | null, osReduce: boolean): string | undefined {
   const dataset: Record<string, string> = {};
