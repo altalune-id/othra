@@ -129,13 +129,15 @@ describe('useLimitEdit', () => {
     edit.subject.value = 'B6rTn2YkM8wQz3XpN5vGd';
     expect(edit.ready.value).toBe(false);
     edit.key.value = 'org.members';
+    expect(edit.ready.value).toBe(false);
+    edit.value.value = 2;
     expect(edit.ready.value).toBe(true);
   });
 
   it('clears an override, which reverts it to the plan value', async () => {
     const c = client();
     const edit = useLimitEdit(ref('first'));
-    await edit.clear({ subjectKind: 'user', subjectId: orgId, subjectName: 'ann@example.com', key: 'user.orgs_joined', value: 9 });
+    await edit.clear({ subjectKind: 'user', subjectId: orgId, key: 'user.orgs_joined' });
     expect(c.clearLimit).toHaveBeenCalledWith({ target: { target: { case: 'userId', value: orgId } }, key: 'user.orgs_joined' });
     expect(c.listLimits).toHaveBeenCalledWith({ plan: 'first' });
   });

@@ -428,6 +428,24 @@ func (s *Service) refreshBasic(ctx context.Context, p session.Principal) (sessio
 	return s.withActiveOrg(ctx, p, sys.ID)
 }
 
+// Suspended returns a *authn.SuspendedError when the account with email is suspended, and nil when it is not or is unknown.
+func (s *Service) Suspended(ctx context.Context, email string) error {
+	if s.deps.Users == nil {
+		return nil
+	}
+	u, err := s.deps.Users.ByEmail(ctx, email)
+	if user.IsNotFoundError(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if u.Suspended() {
+		return s.suspended()
+	}
+	return nil
+}
+
 // SECURITY: a suspended person is refused on every sign-in and every request, so a suspension takes effect at once.
 func (s *Service) refuseSuspended(ctx context.Context, userID uuid.UUID) error {
 	if s.deps.Profiles == nil {

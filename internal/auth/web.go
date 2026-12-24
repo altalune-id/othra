@@ -35,6 +35,7 @@ type SignIn interface {
 	LoginOIDC(ctx context.Context, in OIDCSignIn) (session.Principal, error)
 	InviteMismatch(ctx context.Context, invite, email string) (bool, error)
 	Logout(ctx context.Context, sid string) error
+	Suspended(ctx context.Context, email string) error
 }
 
 // Web serves the login and logout pages.
@@ -167,6 +168,7 @@ func (h *Web) getLogin(w http.ResponseWriter, r *http.Request) {
 	if hint == "" {
 		if hint = h.lastUser(r); hint != "" {
 			view.LastUser, view.SwitchURL = hint, h.switchAccountURL(view.ReturnTo)
+			view.Error = h.suspendedNotice(r.Context(), hint)
 		}
 	}
 	view.OthraURL = h.othraURL(view.ReturnTo, hint)
@@ -174,6 +176,18 @@ func (h *Web) getLogin(w http.ResponseWriter, r *http.Request) {
 		view.PasswordOff, view.NewHere = h.console.PasswordOff, h.console.OpenSignup
 	}
 	h.kit.Render(w, r, http.StatusOK, views.Login(h.kit.Layout("Sign in"), view))
+}
+
+// NOTE: a suspension ends the sessions, so the next page is this one and it has to say why.
+func (h *Web) suspendedNotice(ctx context.Context, email string) string {
+	err := h.signIn.Suspended(ctx, email)
+	if ae, ok := apperror.AsAppError(err); ok && authn.IsSuspendedError(err) {
+		return ae.Message()
+	}
+	if err != nil && h.kit.Unexpected != nil {
+		_ = h.kit.Unexpected(ctx, "web: suspended notice", err)
+	}
+	return ""
 }
 
 func (h *Web) postLogin(w http.ResponseWriter, r *http.Request) {

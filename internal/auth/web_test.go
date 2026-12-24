@@ -352,6 +352,7 @@ type fakeAuth struct {
 	loginCalls  int
 	loginErr    error
 	logoutErr   error
+	suspended   string
 }
 
 func (f *fakeAuth) LoginLocal(_ context.Context, c Credentials) (session.Principal, error) {
@@ -377,6 +378,13 @@ func (f *fakeAuth) LoginOIDC(_ context.Context, in OIDCSignIn) (session.Principa
 
 func (f *fakeAuth) InviteMismatch(_ context.Context, invite, _ string) (bool, error) {
 	return invite == f.otherInvite, nil
+}
+
+func (f *fakeAuth) Suspended(_ context.Context, email string) error {
+	if email == f.suspended {
+		return &authn.SuspendedError{}
+	}
+	return nil
 }
 
 func (f *fakeAuth) Logout(_ context.Context, sid string) error {

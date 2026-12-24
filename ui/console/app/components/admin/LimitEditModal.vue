@@ -14,7 +14,7 @@ const { edit, orgs, users } = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { open, kind, subject, key, value, unlimited, busy, error, errors, subjectError, keyOptions, ready } = edit;
+const { open, kind, subject, key, value, unlimited, busy, error, errors, subjectError, keyOptions, locked, ready } = edit;
 const kinds = ['org', 'user'] as const;
 const label = useLimitKeyLabel();
 </script>
@@ -24,14 +24,14 @@ const label = useLimitKeyLabel();
     <form novalidate class="flex flex-col gap-3" @submit.prevent="edit.submit()">
       <template v-if="kind !== 'plan'">
         <FormField v-slot="{ id }" :label="t('limits.target')">
-          <select :id="id" :value="kind" class="select select-sm w-full text-ui" :disabled="busy" @change="edit.setKind(($event.target as HTMLSelectElement).value as LimitTargetKind)">
+          <select :id="id" :value="kind" class="select select-sm w-full text-ui" :disabled="busy || locked" @change="edit.setKind(($event.target as HTMLSelectElement).value as LimitTargetKind)">
             <option v-for="k in kinds" :key="k" :value="k">
               {{ t(`limits.subject_${k}`) }}
             </option>
           </select>
         </FormField>
         <FormField v-slot="{ id, describedBy, invalid }" :label="t(`limits.subject_${kind}`)" :error="subjectError">
-          <select v-if="kind === 'org'" :id="id" v-model="subject" class="select select-sm w-full text-ui" :class="{ 'select-error': invalid }" :disabled="busy" :aria-invalid="invalid" :aria-describedby="describedBy">
+          <select v-if="kind === 'org'" :id="id" v-model="subject" class="select select-sm w-full text-ui" :class="{ 'select-error': invalid }" :disabled="busy || locked" :aria-invalid="invalid" :aria-describedby="describedBy">
             <option value="" disabled>
               {{ t('limits.choose_org') }}
             </option>
@@ -39,7 +39,7 @@ const label = useLimitKeyLabel();
               {{ o.name }} ({{ o.id }})
             </option>
           </select>
-          <select v-else :id="id" v-model="subject" class="select select-sm w-full text-ui" :class="{ 'select-error': invalid }" :disabled="busy" :aria-invalid="invalid" :aria-describedby="describedBy">
+          <select v-else :id="id" v-model="subject" class="select select-sm w-full text-ui" :class="{ 'select-error': invalid }" :disabled="busy || locked" :aria-invalid="invalid" :aria-describedby="describedBy">
             <option value="" disabled>
               {{ t('limits.choose_user') }}
             </option>
@@ -50,7 +50,7 @@ const label = useLimitKeyLabel();
         </FormField>
       </template>
       <FormField v-slot="{ id, describedBy, invalid }" :label="t('limits.col_key')" :error="errors.key">
-        <select :id="id" v-model="key" class="select select-sm w-full text-ui" :class="{ 'select-error': invalid }" :disabled="busy || kind === 'plan'" :aria-invalid="invalid" :aria-describedby="describedBy">
+        <select :id="id" v-model="key" class="select select-sm w-full text-ui" :class="{ 'select-error': invalid }" :disabled="busy || locked || kind === 'plan'" :aria-invalid="invalid" :aria-describedby="describedBy">
           <option value="" disabled>
             {{ t('limits.choose_limit') }}
           </option>
@@ -61,7 +61,7 @@ const label = useLimitKeyLabel();
       </FormField>
       <FormField v-slot="{ id, describedBy, invalid }" :label="t('limits.value')" :error="errors.value">
         <div class="flex flex-wrap items-center gap-3">
-          <input :id="id" v-model.number="value" type="number" min="0" step="1" class="input input-sm w-32 text-ui" :class="{ 'input-error': invalid }" :disabled="busy || unlimited" :aria-invalid="invalid" :aria-describedby="describedBy">
+          <input :id="id" v-model.number="value" type="number" min="0" step="1" required class="input input-sm w-32 text-ui" :class="{ 'input-error': invalid }" :disabled="busy || unlimited" :aria-invalid="invalid" :aria-describedby="describedBy">
           <label class="flex items-center gap-2 text-ui">
             <input v-model="unlimited" type="checkbox" class="toggle toggle-sm" :disabled="busy">
             {{ t('limits.unlimited') }}

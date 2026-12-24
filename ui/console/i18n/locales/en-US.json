@@ -756,6 +756,8 @@
   "limits.add_override": "Add override",
   "limits.clear": "Clear",
   "limits.clear_body": "The target goes back to its plan value.",
+  "limits.clear_plan_body": "The limit goes back to its default for everyone on the plan.",
+  "limits.clear_plan_title": "Clear this plan value?",
   "limits.clear_title": "Clear this override?",
   "limits.col_applies_to": "Applies to",
   "limits.col_default": "Default",

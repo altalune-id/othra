@@ -180,11 +180,11 @@ func (s *Service) Add(ctx context.Context, orgID, userID uuid.UUID, role Role) (
 	return m, nil
 }
 
-// SECURITY: runs in the insert's transaction after locking the user then org rows, so concurrent joins cannot both pass a limit.
 type pendingFunc func(ctx context.Context, orgID, userID uuid.UUID) (int64, error)
 
 func noPending(context.Context, uuid.UUID, uuid.UUID) (int64, error) { return 0, nil }
 
+// SECURITY: runs in the insert's transaction after locking the user then org rows, so concurrent joins cannot both pass a limit.
 func (s *Service) checkJoin(ctx context.Context, orgID, userID uuid.UUID, pending pendingFunc) error {
 	if s.limits == nil {
 		return nil

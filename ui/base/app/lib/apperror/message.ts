@@ -1,4 +1,4 @@
-import { ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 
 import { ErrorDetailSchema } from '#gen/apperror/v1/error_pb';
 
@@ -9,6 +9,7 @@ export interface ErrorView {
   message: string;
   code?: string;
   requestId?: string;
+  final?: boolean;
 }
 
 export interface ErrorLabels {
@@ -36,11 +37,14 @@ export function describeError(err: unknown, t: Translate, te: HasKey, fallback: 
   }
   const detail = err.findDetails(ErrorDetailSchema)[0];
   if (!detail) {
-    return { message: fallback };
+    return err.code === Code.PermissionDenied ? { message: fallback, final: true } : { message: fallback };
   }
   const view: ErrorView = { message: '', code: detail.code };
   if (detail.requestId) {
     view.requestId = detail.requestId;
+  }
+  if (err.code === Code.PermissionDenied) {
+    view.final = true;
   }
 
   const params: Record<string, string> = {};
@@ -78,8 +82,11 @@ function label(key: string, value: string, te: HasKey, t: Translate, labels: Err
 export interface ShownError {
   message: string;
   reference?: string;
+  // final marks a refusal that a retry would only repeat.
+  final?: boolean;
 }
 
 export function toShown(view: ErrorView, ref: (id: string) => string): ShownError {
-  return view.requestId ? { message: view.message, reference: ref(view.requestId) } : { message: view.message };
+  const shown: ShownError = view.requestId ? { message: view.message, reference: ref(view.requestId) } : { message: view.message };
+  return view.final ? { ...shown, final: true } : shown;
 }

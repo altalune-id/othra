@@ -76,6 +76,9 @@ export function useNavCrumbs() {
     if (inAccount.value) {
       return { label: t('account.title') };
     }
+    if (route.path.startsWith('/admin')) {
+      return { label: t('admin.platform') };
+    }
     if (!org.value) {
       return undefined;
     }

@@ -318,7 +318,7 @@ func lastUserOf(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	return cookieNamed(rec, lastUserCookieName)
 }
 
-// After a sign-in the verified email is remembered: HttpOnly, Lax, 90 days; a hint only, never signed.
+// After a sign-in the verified email is remembered in a signed cookie: HttpOnly, Lax, 90 days.
 func TestConsoleSignIn_RemembersTheLastUser(t *testing.T) {
 	f := newConsoleFixture(t, false)
 	f.rp.token.Email = "Ada@Example.com"
@@ -327,7 +327,9 @@ func TestConsoleSignIn_RemembersTheLastUser(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, rec.Code, rec.Body.String())
 	last := lastUserOf(t, rec)
 	require.NotNil(t, last)
-	assert.Equal(t, "ada@example.com", last.Value)
+	signed, err := session.Verify(testSecret, last.Value)
+	require.NoError(t, err)
+	assert.Equal(t, lastUserCookieName+"=ada@example.com", signed)
 	assert.True(t, last.HttpOnly)
 	assert.Equal(t, http.SameSiteLaxMode, last.SameSite)
 	assert.Equal(t, int(lastUserTTL.Seconds()), last.MaxAge)
@@ -360,13 +362,15 @@ func TestConsoleSignIn_PromptAndHint(t *testing.T) {
 	assert.Equal(t, "ada@example.com", f.rp.started.LoginHint)
 	assert.Empty(t, f.rp.started.Prompt, "a hint and no prompt")
 
-	remembered := &http.Cookie{Name: lastUserCookieName, Value: "ada@example.com"}
+	remembered := lastUser("ada@example.com")
 	start("", remembered)
 	assert.Equal(t, "ada@example.com", f.rp.started.LoginHint, "the remembered email is the hint")
 	assert.Empty(t, f.rp.started.Prompt)
 
-	start("", &http.Cookie{Name: lastUserCookieName, Value: "not an email"})
+	start("", lastUser("not an email"))
 	assert.Empty(t, f.rp.started.LoginHint, "a malformed cookie is ignored")
+	start("", &http.Cookie{Name: lastUserCookieName, Value: "ada@example.com"})
+	assert.Empty(t, f.rp.started.LoginHint, "an unsigned cookie is ignored")
 	assert.Equal(t, "select_account", f.rp.started.Prompt)
 
 	rec := start("prompt=select_account", remembered)
@@ -380,7 +384,7 @@ func TestConsoleSignIn_PromptAndHint(t *testing.T) {
 func TestConsoleSignIn_LoginPageContinueAs(t *testing.T) {
 	f := newConsoleFixture(t, false)
 	req := httptest.NewRequest(http.MethodGet, "/login?return_to=/console/x", nil)
-	req.AddCookie(&http.Cookie{Name: lastUserCookieName, Value: "ada@example.com"})
+	req.AddCookie(lastUser("ada@example.com"))
 	body := f.do(req).Body.String()
 	assert.Contains(t, body, "Continue as")
 	assert.Contains(t, body, "ada@example.com")
@@ -391,6 +395,24 @@ func TestConsoleSignIn_LoginPageContinueAs(t *testing.T) {
 	body = f.do(httptest.NewRequest(http.MethodGet, "/login", nil)).Body.String()
 	assert.Contains(t, body, "Continue with Othra")
 	assert.NotContains(t, body, "Continue as")
+}
+
+// SECURITY: only the browser the server remembered an email in learns that its account is suspended.
+func TestConsoleSignIn_LoginPageSaysSuspended(t *testing.T) {
+	f := newConsoleFixture(t, false)
+	f.auth.suspended = "ada@example.com"
+	get := func(c *http.Cookie) string {
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+		req.AddCookie(c)
+		return f.do(req).Body.String()
+	}
+	assert.Contains(t, get(lastUser("ada@example.com")), "This account is suspended.")
+	assert.NotContains(t, get(lastUser("bob@example.com")), "suspended")
+	assert.NotContains(t, get(&http.Cookie{Name: lastUserCookieName, Value: "ada@example.com"}), "suspended")
+}
+
+func lastUser(email string) *http.Cookie {
+	return &http.Cookie{Name: lastUserCookieName, Value: session.Sign(testSecret, lastUserCookieName+"="+email)}
 }
 
 // Logout ends the session, not the memory of the account.

@@ -25,6 +25,10 @@ describe('loadError', () => {
     expect(w.get('button').attributes('disabled')).toBeDefined();
     expect(w.get('.loading').attributes('aria-hidden')).toBe('true');
   });
+
+  it('offers no retry for a refusal that would repeat', () => {
+    expect(mount(LoadError, { props: { error: { ...error, final: true } } }).find('button').exists()).toBe(false);
+  });
 });
 
 describe('errorText', () => {

@@ -44,7 +44,7 @@ export function useLimitEdit(plan: Ref<string>) {
   const kind = ref<LimitTargetKind>('org');
   const subject = ref('');
   const key = ref('');
-  const value = ref(0);
+  const value = ref<number | ''>('');
   const unlimited = ref(false);
   const busy = ref(false);
   const error = ref<ShownError | null>(null);
@@ -52,7 +52,8 @@ export function useLimitEdit(plan: Ref<string>) {
   const errors = computed<Record<string, string>>(() => ({ ...validation.errors.value, ...local.value }));
   const subjectError = computed(() => local.value.subject ?? subjectFields.map(f => validation.errors.value[f]).find(Boolean) ?? '');
   const keyOptions = computed(() => (kind.value === 'plan' ? admin.limits : admin.limits.filter(r => r.subjectKind === kind.value)));
-  const ready = computed(() => !!subject.value.trim() && !!key.value);
+  const locked = ref(false);
+  const ready = computed(() => !!subject.value.trim() && !!key.value && (unlimited.value || value.value !== ''));
 
   function setKind(next: LimitTargetKind) {
     kind.value = next;
@@ -65,7 +66,8 @@ export function useLimitEdit(plan: Ref<string>) {
     subject.value = preset?.subject ?? '';
     key.value = preset?.key ?? '';
     unlimited.value = preset?.value === -1;
-    value.value = preset && preset.value >= 0 ? preset.value : 0;
+    value.value = preset && preset.value >= 0 ? preset.value : '';
+    locked.value = !!preset;
     error.value = null;
     local.value = {};
     validation.clear();
@@ -100,7 +102,7 @@ export function useLimitEdit(plan: Ref<string>) {
     const amount = Math.trunc(Number(value.value) || 0);
     const req = { target: target(kind.value, subject.value.trim()), key: key.value, value: unlimited.value ? -1n : BigInt(amount) };
     const valid = validation.check(create(SetLimitRequestSchema, req));
-    if (!unlimited.value && amount < 0) {
+    if (!unlimited.value && (value.value === '' || amount < 0)) {
       local.value = { value: t('limits.value_min') };
     }
     if (!valid || local.value.value) {
@@ -120,10 +122,10 @@ export function useLimitEdit(plan: Ref<string>) {
     }
   }
 
-  async function clear(o: LimitOverride) {
+  async function clear(o: Pick<LimitOverride, 'subjectKind' | 'subjectId' | 'key'>) {
     await client.clearLimit({ target: target(o.subjectKind as LimitTargetKind, o.subjectId), key: o.key });
     await admin.loadLimits(plan.value);
   }
 
-  return { open, kind, subject, key, value, unlimited, busy, error, errors, subjectError, keyOptions, ready, setKind, show, hide, submit, clear };
+  return { open, kind, subject, key, value, unlimited, busy, error, errors, subjectError, keyOptions, locked, ready, setKind, show, hide, submit, clear };
 }

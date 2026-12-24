@@ -42,10 +42,10 @@ useHead({ title: () => `${t('admin.users_title')} · Othra` });
   <div class="flex flex-col gap-4">
     <PageHeader :title="t('admin.users_title')" :description="t('admin.users_subtitle')" />
     <LoadError v-if="admin.errors.users" :error="admin.errors.users" :busy="admin.loading.users" :retry-label="t('common.retry')" @retry="admin.loadUsers()" />
-    <DataTable v-else :columns="columns" :rows="admin.users" row-key="id" :caption="t('admin.users_title')" fixed :loading="admin.loading.users && !admin.users.length">
+    <DataTable v-else :columns="columns" :rows="admin.users" row-key="id" :caption="t('admin.users_title')" :loading="admin.loading.users && !admin.users.length">
       <template #cell-email="{ row }: { row: AdminUser }">
         <span class="flex min-w-0 flex-col">
-          <span class="break-all font-medium">{{ row.email }}</span>
+          <span class="whitespace-nowrap font-medium">{{ row.email }}</span>
           <span v-if="row.name" class="text-xs text-base-content/70">{{ row.name }}</span>
         </span>
       </template>

@@ -756,6 +756,8 @@
   "limits.add_override": "Tambah pengecualian",
   "limits.clear": "Hapus",
   "limits.clear_body": "Target kembali ke nilai paketnya.",
+  "limits.clear_plan_body": "Batas kembali ke nilai default untuk semua yang memakai paket ini.",
+  "limits.clear_plan_title": "Hapus nilai paket ini?",
   "limits.clear_title": "Hapus pengecualian ini?",
   "limits.col_applies_to": "Berlaku untuk",
   "limits.col_default": "Bawaan",

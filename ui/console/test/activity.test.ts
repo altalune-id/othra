@@ -108,7 +108,7 @@ describe('activity page', () => {
     expect(w.text()).not.toContain('activity.col_reason');
     const when = w.findAll('td').find(td => td.text().includes('2026'))!;
     expect(when.find('.whitespace-nowrap').exists()).toBe(true);
-    expect(w.find('td .break-all').exists()).toBe(true);
+    expect(w.find('td .break-words').exists()).toBe(true);
   });
 
   it('shows Reason when a row has one', async () => {

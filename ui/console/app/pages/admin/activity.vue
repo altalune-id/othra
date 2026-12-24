@@ -9,7 +9,11 @@ const { t } = useI18n();
 const admin = useAdminStore();
 void admin.loadActivity();
 void admin.ensureOrgs();
-const rows = useActivityRows(computed(() => admin.activity), computed(() => Object.fromEntries(admin.orgs.map(o => [o.id, o.name]))));
+void admin.loadUsers();
+const rows = useActivityRows(computed(() => admin.activity), computed(() => Object.fromEntries([
+  ...admin.orgs.map(o => [o.id, o.name]),
+  ...admin.users.map(u => [u.id, u.email]),
+])));
 
 const labels = computed(() => ({
   caption: t('admin.activity_title'),

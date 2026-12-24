@@ -109,3 +109,13 @@ func TestLoginOIDC_SuspendedTakesNoSeat(t *testing.T) {
 		assert.Equal(t, linked, ada.IDPSubject != "", "a suspended account is not linked")
 	}
 }
+
+func TestService_SuspendedByEmail(t *testing.T) {
+	f := newFixture(t, BasicCredentials{})
+	ada := f.addUser(t, "ada@example.com", true)
+	require.NoError(t, f.svc.Suspended(t.Context(), ada.Email))
+	require.NoError(t, f.svc.Suspended(t.Context(), "nobody@example.com"))
+	now := time.Now().UTC()
+	ada.SuspendedAt = &now
+	assert.True(t, authn.IsSuspendedError(f.svc.Suspended(t.Context(), ada.Email)))
+}

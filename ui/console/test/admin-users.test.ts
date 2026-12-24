@@ -78,7 +78,7 @@ describe('admin users', () => {
     const w = await mountPage(Users);
     expect(row(w, 'admin@example.com').get('.badge').classes()).toEqual(['badge', 'badge-sm', 'badge-ghost']);
     expect(row(w, 'ann@example.com').get('.badge').classes()).toEqual(['badge', 'badge-sm', 'badge-error', 'badge-soft', 'text-base-content']);
-    expect(w.get('table').classes()).toContain('table-fixed');
+    expect(w.get('table').classes()).not.toContain('table-fixed');
     const heads = w.findAll('th').map(th => [th.text(), th.classes()] as const);
     expect(heads.find(([text]) => text === 'admin.col_status')![1]).toContain('w-32');
     expect(heads.find(([text]) => text === 'admin.col_actions')![1]).toContain('w-28');

@@ -53,8 +53,11 @@ const columns = computed<Column[]>(() => [
       <template #cell-when="{ row }">
         <span class="whitespace-nowrap">{{ row.when }}</span>
       </template>
+      <template #cell-actor="{ row }">
+        <span class="whitespace-nowrap">{{ row.actor }}</span>
+      </template>
       <template #cell-target="{ row }">
-        <span class="break-all">{{ row.target }}</span>
+        <span class="break-words">{{ row.target }}</span>
       </template>
       <template #empty>
         <EmptyState icon="lucide:history" :title="labels.empty" :body="labels.emptyBody" />

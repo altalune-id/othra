@@ -22,7 +22,8 @@ const plan = ref(inUse.value[0] ?? '');
 watch(plan, p => admin.loadLimits(p), { immediate: true });
 
 const edit = useLimitEdit(plan);
-const clear = useConfirm<LimitOverride>(o => edit.clear(o), 'error.admin_set_limit');
+const clear = useConfirm<Pick<LimitOverride, 'subjectKind' | 'subjectId' | 'key'>>(o => edit.clear(o), 'error.admin_set_limit');
+const clearingPlan = computed(() => clear.target.value?.subjectKind === 'plan');
 
 function shown(v?: number): string {
   if (v === undefined) {
@@ -99,6 +100,9 @@ useHead({ title: () => `${t('admin.limits_title')} · Othra` });
             <AppButton variant="ghost" size="xs" @click="edit.show({ kind: 'plan', subject: plan, key: row.key, value: row.planValue ?? row.defaultValue })">
               {{ t('common.edit') }}
             </AppButton>
+            <AppButton v-if="row.planValue !== undefined" variant="ghost" size="xs" @click="clear.ask({ subjectKind: 'plan', subjectId: plan, key: row.key })">
+              {{ t('limits.clear') }}
+            </AppButton>
           </template>
         </DataTable>
       </section>
@@ -147,8 +151,8 @@ useHead({ title: () => `${t('admin.limits_title')} · Othra` });
     <LimitEditModal :edit="edit" :orgs="admin.orgs" :users="admin.users" />
     <ConfirmModal
       :handle="clear"
-      :title="t('limits.clear_title')"
-      :body="t('limits.clear_body')"
+      :title="clearingPlan ? t('limits.clear_plan_title') : t('limits.clear_title')"
+      :body="clearingPlan ? t('limits.clear_plan_body') : t('limits.clear_body')"
       :confirm-label="t('limits.clear')"
       :cancel-label="t('common.cancel')"
     />

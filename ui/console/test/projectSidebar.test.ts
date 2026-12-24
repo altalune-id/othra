@@ -25,7 +25,7 @@ const links = (w: ReturnType<typeof mount>) => w.findAllComponents(RouterLinkStu
 describe('project sidebar', () => {
   it('groups every project page under one sidebar with real links, keeping the existing routes', () => {
     setRoute({ path: '/o/acme/projects/web/settings/keys', params: { org: 'acme', project: 'web' } });
-    useAuthStore().me = { permissions: ['end_user:read'] } as never;
+    useAuthStore().me = { permissions: ['end_user:read', 'apikey:read', 'webhook:read'] } as never;
     const w = mount(ProjectSidebar, { global: { stubs } });
     expect(sections(w)).toEqual(['nav.group_applications', 'nav.group_people', 'nav.group_signin', 'nav.group_security', 'nav.group_developers']);
     const base = '/o/acme/projects/web';
