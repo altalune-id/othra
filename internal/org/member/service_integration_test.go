@@ -220,7 +220,7 @@ func TestService_FailedEffectRollsBack(t *testing.T) {
 func TestAddExisting_LimitRefusalLeavesNoRow(t *testing.T) {
 	f := newMemberFixture(t)
 	lim := limits.NewService(limits.NewStore(f.pool, f.schema, ""), limits.Config{Cloud: true})
-	svc := f.service().WithLimits(lim)
+	svc := f.service().WithLimits(lim).WithDirectory(fakeDirectory{}).WithInvites(&pendingInvites{})
 	o := f.org()
 	owner, joiner := f.user(), f.user()
 	f.add(o.ID, owner.ID, member.RoleOwner)

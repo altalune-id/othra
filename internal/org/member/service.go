@@ -26,6 +26,7 @@ type Service struct {
 	unexpected apperror.UnexpectedFunc
 	effects    *Effects
 	directory  Directory
+	invites    PendingInvites
 	afterLock  func()
 	limits     Limits
 	auditor    Auditor
@@ -48,6 +49,12 @@ func (s *Service) WithEffects(e Effects) *Service {
 // WithDirectory sets how AddByEmail finds people and orgs.
 func (s *Service) WithDirectory(d Directory) *Service {
 	s.directory = d
+	return s
+}
+
+// WithInvites makes a direct add count the org's pending invites against org.members, as sending an invite does.
+func (s *Service) WithInvites(p PendingInvites) *Service {
+	s.invites = p
 	return s
 }
 
@@ -162,7 +169,7 @@ func (s *Service) Add(ctx context.Context, orgID, userID uuid.UUID, role Role) (
 		return nil, err
 	}
 	err = s.uow.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.checkJoin(ctx, orgID, userID); err != nil {
+		if err := s.checkJoin(ctx, orgID, userID, noPending); err != nil {
 			return err
 		}
 		return s.store.Add(ctx, m)
@@ -174,7 +181,11 @@ func (s *Service) Add(ctx context.Context, orgID, userID uuid.UUID, role Role) (
 }
 
 // SECURITY: runs in the insert's transaction after locking the user then org rows, so concurrent joins cannot both pass a limit.
-func (s *Service) checkJoin(ctx context.Context, orgID, userID uuid.UUID) error {
+type pendingFunc func(ctx context.Context, orgID, userID uuid.UUID) (int64, error)
+
+func noPending(context.Context, uuid.UUID, uuid.UUID) (int64, error) { return 0, nil }
+
+func (s *Service) checkJoin(ctx context.Context, orgID, userID uuid.UUID, pending pendingFunc) error {
 	if s.limits == nil {
 		return nil
 	}
@@ -193,7 +204,26 @@ func (s *Service) checkJoin(ctx context.Context, orgID, userID uuid.UUID) error 
 	if err != nil {
 		return err
 	}
-	return s.limits.Check(ctx, limits.OrgMembers, org, n)
+	invited, err := pending(ctx, orgID, userID)
+	if err != nil {
+		return err
+	}
+	return s.limits.Check(ctx, limits.OrgMembers, org, n+invited)
+}
+
+// NOTE: the person's own pending invite is the seat they take, so it is not counted.
+func (s *Service) pendingInvites(ctx context.Context, orgID, userID uuid.UUID) (int64, error) {
+	if s.invites == nil {
+		return 0, errNoInvites
+	}
+	if s.directory == nil {
+		return 0, errNoDirectory
+	}
+	_, email, err := s.directory.UserRef(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	return s.invites.CountPending(ctx, orgID, email)
 }
 
 func (s *Service) checkJoined(ctx context.Context, orgID uuid.UUID, user limits.Subject) error {
@@ -382,7 +412,7 @@ func (s *Service) AddExisting(ctx context.Context, r Requester, orgID, userID uu
 		if err := authorize(ctx, nil, &Membership{OrgID: orgID, UserID: userID}); err != nil {
 			return err
 		}
-		if err := s.checkJoin(ctx, orgID, userID); err != nil {
+		if err := s.checkJoin(ctx, orgID, userID, s.pendingInvites); err != nil {
 			return err
 		}
 		if err := s.store.Add(ctx, m); err != nil {
@@ -404,7 +434,7 @@ func (s *Service) AddFromInvite(ctx context.Context, orgID, userID uuid.UUID, ro
 		return false, err
 	}
 	err = s.uow.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.checkJoin(ctx, orgID, userID); err != nil {
+		if err := s.checkJoin(ctx, orgID, userID, noPending); err != nil {
 			return err
 		}
 		added, err = s.store.AddIfAbsent(ctx, m)

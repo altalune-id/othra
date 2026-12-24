@@ -12,26 +12,20 @@ describe('useOrgCreation', () => {
     setActivePinia(createPinia());
   });
 
-  function given(orgCreation: boolean, role?: string) {
-    useAuthStore().me = { orgCreation } as never;
+  function given(me: Record<string, unknown>, role?: string) {
+    useAuthStore().me = me as never;
     useOrgsStore().items = role ? [{ ...acme, role }] : [];
-    return useOrgCreation();
+    return useOrgCreation().canCreate.value;
   }
 
-  it('offers creation where the deployment allows it and the person owns no org', () => {
-    expect(given(true).canCreate.value).toBe(true);
-    expect(given(true, 'admin').canCreate.value).toBe(true);
+  it('offers creation where the server allows it, also to someone who owns an org', () => {
+    expect(given({ orgCreation: true })).toBe(true);
+    expect(given({ orgCreation: true }, 'admin')).toBe(true);
+    expect(given({ orgCreation: true }, 'owner')).toBe(true);
   });
 
-  it('withholds it from someone who already owns an org, as the server would answer ORG006', () => {
-    const c = given(true, 'owner');
-    expect(c.allowed.value).toBe(true);
-    expect(c.ownsOne.value).toBe(true);
-    expect(c.canCreate.value).toBe(false);
-  });
-
-  it('never offers it where the deployment does not', () => {
-    expect(given(false).canCreate.value).toBe(false);
-    expect(given(false, 'owner').ownsOne.value).toBe(true);
+  it('never offers it where the server does not, or during a support visit', () => {
+    expect(given({ orgCreation: false })).toBe(false);
+    expect(given({ orgCreation: true, support: { orgSlug: 'acme' } })).toBe(false);
   });
 });

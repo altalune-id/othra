@@ -25,11 +25,10 @@ type Limits interface {
 	ListOverrides(ctx context.Context) ([]limits.Override, error)
 }
 
-// Refs turns org, user and project public ids into ids and back; ok is false for an unknown public id.
+// Refs turns org and user public ids into ids, and org, user and project ids back; ok is false for an unknown public id.
 type Refs interface {
 	OrgID(ctx context.Context, publicID string) (id uuid.UUID, ok bool, err error)
 	UserID(ctx context.Context, publicID string) (id uuid.UUID, ok bool, err error)
-	ProjectID(ctx context.Context, publicID string) (id, orgID uuid.UUID, ok bool, err error)
 	OrgPublicID(ctx context.Context, id uuid.UUID) (string, error)
 	UserPublicID(ctx context.Context, id uuid.UUID) (string, error)
 	ProjectPublicID(ctx context.Context, id uuid.UUID) (string, error)

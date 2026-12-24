@@ -276,7 +276,7 @@ func supportCaller(ctx context.Context) (string, session.Principal, error) {
 }
 
 func limitTarget(t *adminv1.LimitTarget) Target {
-	return Target{Plan: t.GetPlan(), OrgID: t.GetOrgId(), UserID: t.GetUserId(), ProjectID: t.GetProjectId()}
+	return Target{Plan: t.GetPlan(), OrgID: t.GetOrgId(), UserID: t.GetUserId()}
 }
 
 func limitProto(r LimitRow) *adminv1.LimitRow {

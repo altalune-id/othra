@@ -140,8 +140,8 @@ before a database exists. Setters remain only for optional settings with a worki
 feature flags) and the audit writer (`WithAuditor`, always set in `buildServices`), for cache-invalidation hooks where nil means no listener, and for the edges that close a cycle. A cycle
 edge fails closed when unset, never skipping its work: `project.WithOrgSlugs` (org needs project; creating a project fails),
 `project.WithSignInMethods` (upstream and federation need project; turning the email link off is refused),
-`member.WithEffects` and `member.WithDirectory` (apikey and org need member; a removal, demotion or leave, or an add by
-email, fails and rolls back), `client.WithLinks` (resourceserver needs client; `Admit` fails) and
+`member.WithEffects`, `member.WithDirectory` and `member.WithInvites` (apikey, org and invite need member; a removal,
+demotion or leave, or an add by email, fails and rolls back), `client.WithLinks` (resourceserver needs client; `Admit` fails) and
 `client.WithOnMetadataChange` (consent needs grant, which needs client; a changed metadata document fails to refresh).
 
 ```mermaid
@@ -227,7 +227,8 @@ Workers enumerate orgs through `list_org_ids()` and run each org scoped. Row lev
 
 `org → project` is the after-create hook that adds the default project, in the org's unit of work: if it fails, the org
 is not created. The same hook makes the creator its owner (`ownNewOrg`): a person's `CreateOrg` or `CreateOwnOrg`
-records them in `created_by`, while an operator's or API key's leaves it empty. Only cloud lets a person create an org. `project → keys` is the
+records them in `created_by`, while an operator's leaves it empty. Only cloud lets a person create an org, and it refuses an
+API key's `CreateOrg`. `project → keys` is the
 same for a project: `project.Create` opens its unit of work scoped to the new project's org only (never the caller's
 active project), and the hook generates the project's first active signing key, narrowing that unit of work to the new
 project; if the key fails, the project is not created.
@@ -239,8 +240,8 @@ checks `user.orgs_created` (the `count_orgs_created_by` definer); staff, through
 (`WithStaffLookup`), are exempt. Every membership insert in `member.Service` (`Add`, `AddExisting`, `AddFromInvite`, so
 org create, invite accept and OIDC join) checks `user.orgs_joined` (the `list_memberships_of_user` definer, the system
 org neither counted nor checked, staff exempt) and `org.members`; `systemOrgID` fits `org.Service.System` to
-`member.SystemOrg`. Sending an invite (`invite.Service.Create`, `ConfirmDraft`; not `Resend`) checks `org.members`
-against members plus pending invites to other emails. `project.Service.Create` (the org's default project included)
+`member.SystemOrg`. A direct `AddExisting` (through `member.WithInvites`) and sending an invite (`invite.Service.Create`,
+`ConfirmDraft`; not `Resend`) check `org.members` against members plus pending invites to other emails. `project.Service.Create` (the org's default project included)
 checks `org.projects`; the console project is neither checked nor counted. A refusal is `LIM001`. Limits count console
 users, orgs and projects only, never a project's end users.
 
@@ -287,7 +288,8 @@ and when it expired or the person lost staff, it locks the session row (`LoadFor
 `support.exited` once as the stored staff user and stores the session without it. The `/api` tenant
 interceptor, given the permission table, runs `@staff` calls unmarked, refuses `@authenticated` and
 `@person` calls but `Whoami` with `SUP001`, and marks every other call `db.WithReadOnly`; the console
-session middleware marks it too. A permission a support principal lacks answers `SUP001`.
+session middleware marks it too, except the POSTs to `/welcome`, `/logout` and `/invite/switch`. Signing out deletes the
+session even when the visit cannot be ended. A permission a support principal lacks answers `SUP001`.
 **Admin portal (cloud):** `admin.Service.WithPlatform` reads every org and user through the
 `admin_list_orgs` and `admin_list_users` definers (`admin.NewDirectory`), an org's projects and owners under its
 scope (`member`), platform activity from the system org, and suspends a person (`user.Service.Suspend`, then

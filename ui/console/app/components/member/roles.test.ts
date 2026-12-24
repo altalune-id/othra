@@ -52,6 +52,25 @@ describe('canChange and canRemove', () => {
   });
 });
 
+describe('a custom role holding every permission', () => {
+  const all = { id: 'K8sQ2mVx7LpRt4WzNc9Ya', name: 'Everything', permissions: ['*'] };
+  const viewer = { userId: 'v', role: 'custom', roleId: all.id };
+  const owner = { userId: 't', role: 'owner' };
+  const admin = { userId: 't', role: 'admin' };
+
+  it('is still no owner, as the server answers', () => {
+    expect(canRemove(viewer, owner, [all])).toBe(false);
+    expect(canChange(viewer, owner, 'member', [all])).toBe(false);
+    expect(canChange(viewer, admin, 'owner', [all])).toBe(false);
+    expect(inviteRoles(viewer, [all])).toEqual(['admin', 'member', `custom:${all.id}`]);
+  });
+
+  it('still manages everyone else', () => {
+    expect(canRemove(viewer, admin, [all])).toBe(true);
+    expect(canChange(viewer, admin, 'member', [all])).toBe(true);
+  });
+});
+
 describe('inviteRoles', () => {
   it('lets owners invite to any role and admins to admin or member', () => {
     expect(inviteRoles({ userId: 'v', role: 'owner' })).toEqual(['owner', 'admin', 'member']);

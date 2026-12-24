@@ -64,6 +64,9 @@ function allowed(viewer: Party, target: Party, to: string, custom: CustomRole[])
   if (!grants(have, 'member:write') || from === null || !covers(have, from)) {
     return false;
   }
+  if ((target.role === 'owner' || to === 'owner') && viewer.role !== 'owner') {
+    return false;
+  }
   if (to === '') {
     return true;
   }
@@ -83,13 +86,13 @@ function keys(custom: CustomRole[]): string[] {
   return [...roles, ...custom.map(r => roleKey('custom', r.id))];
 }
 
-// Mirrors invite.Authorize (internal/org/invite/rules.go): you invite only to a role you hold all of.
+// Mirrors invite.Authorize (internal/org/invite/rules.go): you invite only to a role you hold all of, and only an owner invites an owner.
 export function inviteRoles(viewer: Party, custom: CustomRole[] = []): string[] {
   const have = permissionsOf(viewer, custom) ?? [];
   if (!grants(have, 'member:write')) {
     return [];
   }
-  return keys(custom).filter(k => covers(have, permissionsOf(splitKey(k), custom) ?? ['*']));
+  return keys(custom).filter(k => (k !== 'owner' || viewer.role === 'owner') && covers(have, permissionsOf(splitKey(k), custom) ?? ['*']));
 }
 
 // groupRoles splits picker keys into the built-in and the custom group, leaving out an empty one.

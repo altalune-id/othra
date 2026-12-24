@@ -252,7 +252,7 @@ func TestSignInLink_RescuesTheOwnerSeat(t *testing.T) {
 	assert.Error(t, err, "no account and no seat")
 }
 
-// SECURITY: a cloud person's CreateOrg makes them the owner, never an orphan org, and a second one is ORG006.
+// SECURITY: a cloud person's CreateOrg makes them the owner, never an orphan org, and a second one is over their limit.
 func TestCreateOrg_ThePersonOwnsIt(t *testing.T) {
 	svcs, _ := cloudServices(t)
 	ctx := t.Context()

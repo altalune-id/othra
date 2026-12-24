@@ -157,4 +157,6 @@ var errLockOutsideTx = errors.New("member.postgres: a row lock needs a transacti
 
 var errNoDirectory = errors.New("member: no directory wired")
 
+var errNoInvites = errors.New("member: no pending invites wired")
+
 var errNoEffects = errors.New("member: no effects wired")

@@ -87,9 +87,6 @@ func (f *UserStore) RecordSignIn(_ context.Context, id uuid.UUID, at time.Time) 
 	return nil
 }
 
-// Lock implements user.Store; the fake has no rows to lock.
-func (f *UserStore) Lock(context.Context, uuid.UUID) error { return f.Err }
-
 // ByIDP implements user.Store.
 func (f *UserStore) ByIDP(_ context.Context, issuer, subject string) (*user.User, error) {
 	f.mu.Lock()

@@ -1009,7 +1009,7 @@ func (x *UnsuspendUserResponse) GetUser() *AdminUser {
 	return nil
 }
 
-// LimitTarget names what a limit edit applies to: a plan, or one org, user or project.
+// LimitTarget names what a limit edit applies to: a plan, or one org or user.
 type LimitTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Target:
@@ -1017,7 +1017,6 @@ type LimitTarget struct {
 	//	*LimitTarget_Plan
 	//	*LimitTarget_OrgId
 	//	*LimitTarget_UserId
-	//	*LimitTarget_ProjectId
 	Target        isLimitTarget_Target `protobuf_oneof:"target"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1087,15 +1086,6 @@ func (x *LimitTarget) GetUserId() string {
 	return ""
 }
 
-func (x *LimitTarget) GetProjectId() string {
-	if x != nil {
-		if x, ok := x.Target.(*LimitTarget_ProjectId); ok {
-			return x.ProjectId
-		}
-	}
-	return ""
-}
-
 type isLimitTarget_Target interface {
 	isLimitTarget_Target()
 }
@@ -1112,17 +1102,11 @@ type LimitTarget_UserId struct {
 	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3,oneof"`
 }
 
-type LimitTarget_ProjectId struct {
-	ProjectId string `protobuf:"bytes,4,opt,name=project_id,json=projectId,proto3,oneof"`
-}
-
 func (*LimitTarget_Plan) isLimitTarget_Target() {}
 
 func (*LimitTarget_OrgId) isLimitTarget_Target() {}
 
 func (*LimitTarget_UserId) isLimitTarget_Target() {}
-
-func (*LimitTarget_ProjectId) isLimitTarget_Target() {}
 
 // LimitRow is one key of a plan; -1 is unlimited.
 type LimitRow struct {
@@ -1757,14 +1741,12 @@ const file_admin_v1_admin_proto_rawDesc = "" +
 	"\x14UnsuspendUserRequest\x12%\n" +
 	"\auser_id\x18\x01 \x01(\tB\f\xbaH\t\xc8\x01\x01r\x04\x88\xe42\x01R\x06userId\"@\n" +
 	"\x15UnsuspendUserResponse\x12'\n" +
-	"\x04user\x18\x01 \x01(\v2\x13.admin.v1.AdminUserR\x04user\"\x83\x02\n" +
+	"\x04user\x18\x01 \x01(\v2\x13.admin.v1.AdminUserR\x04user\"\xd7\x01\n" +
 	"\vLimitTarget\x12m\n" +
 	"\x04plan\x18\x01 \x01(\tBW\xbaHT\xba\x01Q\n" +
 	"\x15limit.plan.max_len.64\x1a8this.size() <= 64 ? '' : 'must be at most 64 characters'H\x00R\x04plan\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x88\xe42\x01H\x00R\x05orgId\x12$\n" +
-	"\auser_id\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x88\xe42\x01H\x00R\x06userId\x12*\n" +
-	"\n" +
-	"project_id\x18\x04 \x01(\tB\t\xbaH\x06r\x04\x88\xe42\x01H\x00R\tprojectIdB\x0f\n" +
+	"\auser_id\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x88\xe42\x01H\x00R\x06userIdB\x0f\n" +
 	"\x06target\x12\x05\xbaH\x02\b\x01\"\xb5\x01\n" +
 	"\bLimitRow\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12!\n" +
@@ -1937,7 +1919,6 @@ func file_admin_v1_admin_proto_init() {
 		(*LimitTarget_Plan)(nil),
 		(*LimitTarget_OrgId)(nil),
 		(*LimitTarget_UserId)(nil),
-		(*LimitTarget_ProjectId)(nil),
 	}
 	file_admin_v1_admin_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}

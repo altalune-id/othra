@@ -36,9 +36,16 @@ func (s CookieSessions) Read(r *http.Request) (string, bool) {
 	return session.ReadCookie(r.Header, s.Secret)
 }
 
-// Rotate starts a new session for p and deletes the one r carried, if any.
+// Rotate starts a new session for p and deletes the one r carried, if any. SECURITY: never revives an exited support visit.
 func (s CookieSessions) Rotate(ctx context.Context, w http.ResponseWriter, r *http.Request, p session.Principal) error {
 	old, hadSession := s.Read(r)
+	if p.Support != nil {
+		stored, _, err := s.Store.Load(ctx, old)
+		if err != nil {
+			return err
+		}
+		p.Support = stored.Support
+	}
 	if _, _, err := s.Start(ctx, w, p); err != nil {
 		return err
 	}

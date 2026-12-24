@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { connectError, fakeStorage, navigateTo, setClient, setKnownKeys } from '#test/nuxt-globals';
 import { useOrgsStore } from '~/stores/orgs';
-import { useOrgCreation } from '../create/useOrgCreation';
 import { useOnboarding } from './useOnboarding';
 
 const org = { id: 'V3StGXR8Z5jdHj6BmyT2a', slug: 'acme', name: 'Acme' };
@@ -40,25 +39,25 @@ describe('useOnboarding', () => {
     expect(navigateTo).toHaveBeenCalledWith('/o/acme/projects/default');
   });
 
-  it('stops offering New organization once onboarding created the caller\'s own org', async () => {
-    const orgs = useOrgsStore();
-    orgs.loaded = true;
-    const creation = useOrgCreation();
-    const form = useOnboarding();
-    form.name.value = 'Acme';
-    await form.submit();
-    expect(orgs.bySlug('acme')?.role).toBe('owner');
-    expect(creation.ownsOne.value).toBe(true);
-  });
-
-  it('takes someone who already owns an org there', async () => {
-    setKnownKeys('apperror.ORG006');
-    createOwnOrg.mockRejectedValue(connectError('ORG006'));
+  it('takes someone at their limit to the org they have', async () => {
+    setKnownKeys('apperror.LIM001');
+    createOwnOrg.mockRejectedValue(connectError('LIM001'));
     const form = useOnboarding();
     form.name.value = 'Other';
     await form.submit();
-    expect(form.error.value?.message).toBe('apperror.ORG006');
+    expect(form.error.value?.message).toBe('apperror.LIM001');
     expect(navigateTo).toHaveBeenCalledWith('/o/acme/projects/default', { replace: true });
+  });
+
+  it('stays on the form at the limit with no org to go to', async () => {
+    setClient('$orgClient', { createOrg, listOrgs: vi.fn().mockResolvedValue({ orgs: [] }) });
+    setKnownKeys('apperror.LIM001');
+    createOwnOrg.mockRejectedValue(connectError('LIM001'));
+    const form = useOnboarding();
+    form.name.value = 'Other';
+    await form.submit();
+    expect(form.error.value?.message).toBe('apperror.LIM001');
+    expect(navigateTo).not.toHaveBeenCalled();
   });
 
   it('stays on the form for any other refusal', async () => {

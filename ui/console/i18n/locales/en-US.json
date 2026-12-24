@@ -396,7 +396,6 @@
   "onboarding.submit": "Create organization",
   "onboarding.title": "Set up your organization",
   "org.all": "All organizations",
-  "org.create_owned": "You already own an organization, so you can't create another one.",
   "org.empty": "No organizations yet.",
   "org.name_placeholder": "Acme Corp",
   "org.new": "New organization",

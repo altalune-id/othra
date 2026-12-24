@@ -35,6 +35,4 @@ type Writer interface {
 	RecordSignIn(ctx context.Context, id uuid.UUID, at time.Time) error
 	// SetSuspended sets only the user's suspended time; nil lifts the suspension.
 	SetSuspended(ctx context.Context, id uuid.UUID, at *time.Time) error
-	// Lock locks the user's row until the unit of work on ctx ends.
-	Lock(ctx context.Context, id uuid.UUID) error
 }

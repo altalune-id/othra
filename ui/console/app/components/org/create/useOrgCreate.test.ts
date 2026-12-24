@@ -2,11 +2,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { connectError, deferred, navigateTo, setClient, setKnownKeys } from '#test/nuxt-globals';
-import { useAuthStore } from '~/stores/auth';
 import { useOrgsStore } from '~/stores/orgs';
 import { useUIStore } from '~/stores/ui';
 import { useOrgCreate } from './useOrgCreate';
-import { useOrgCreation } from './useOrgCreation';
 
 const org = { id: 'V3StGXR8Z5jdHj6BmyT2a', slug: 'acme', name: 'Acme' };
 
@@ -48,14 +46,15 @@ describe('useOrgCreate', () => {
     expect(navigateTo).toHaveBeenCalledWith('/o/acme/projects/web');
   });
 
-  it('stops offering New organization once the caller owns the org it just created', async () => {
-    useAuthStore().me = { orgCreation: true } as never;
-    const creation = useOrgCreation();
-    expect(creation.canCreate.value).toBe(true);
+  it('shows a reached limit in the form', async () => {
+    setKnownKeys('apperror.LIM001');
+    createOwnOrg.mockRejectedValue(connectError('LIM001'));
     const form = useOrgCreate();
-    form.name.value = 'Acme';
+    form.show();
+    form.name.value = 'Second';
     await form.submit();
-    expect(creation.canCreate.value).toBe(false);
+    expect(form.error.value?.message).toBe('apperror.LIM001');
+    expect(form.open.value).toBe(true);
   });
 
   it('stays open when the response has no org', async () => {

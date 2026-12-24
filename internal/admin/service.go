@@ -209,12 +209,6 @@ func (s *Service) subject(ctx context.Context, t Target, key limits.Key) (contex
 			return ctx, limits.Subject{}, notFound("user", err)
 		}
 		return ctx, limits.Subject{Kind: limits.SubjectUser, ID: id}, nil
-	case t.ProjectID != "":
-		id, orgID, ok, err := s.refs.ProjectID(ctx, t.ProjectID)
-		if err != nil || !ok {
-			return ctx, limits.Subject{}, notFound("project", err)
-		}
-		return tenant.WithOrg(ctx, orgID), limits.Subject{Kind: limits.SubjectProject, ID: id}, nil
 	}
 	return ctx, limits.Subject{}, &limits.InvalidTargetError{Key: key, Reason: limits.TargetSubject}
 }

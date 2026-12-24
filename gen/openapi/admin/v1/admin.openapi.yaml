@@ -656,16 +656,6 @@ components:
             - plan
         - type: object
           properties:
-            projectId:
-              type: string
-              title: project_id
-              description: |
-                othra.public_id = true
-          title: project_id
-          required:
-            - projectId
-        - type: object
-          properties:
             userId:
               type: string
               title: user_id
@@ -676,7 +666,7 @@ components:
             - userId
       title: LimitTarget
       additionalProperties: false
-      description: 'LimitTarget names what a limit edit applies to: a plan, or one org, user or project.'
+      description: 'LimitTarget names what a limit edit applies to: a plan, or one org or user.'
     admin.v1.ListLimitsRequest:
       type: object
       properties:

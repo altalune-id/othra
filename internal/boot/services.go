@@ -235,6 +235,7 @@ func buildServices(k kernel.Kernel, cfg config.Config) *Services {
 		BaseURL:    publicBase(cfg.HTTP),
 		Unexpected: k.Reporter.Unexpected,
 	}).WithLimits(lim).WithAuditor(auditor)
+	members.WithInvites(svcs.Invites)
 	svcs.Auth = auth.NewService(auth.Deps{
 		Users:          users,
 		Members:        members,

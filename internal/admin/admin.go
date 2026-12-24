@@ -1,12 +1,11 @@
 // Package admin is platform administration for operators and staff: limits.
 package admin
 
-// Target names what a limit edit applies to: a plan, or one org, user or project by public id.
+// Target names what a limit edit applies to: a plan, or one org or user by public id.
 type Target struct {
-	Plan      string
-	OrgID     string
-	UserID    string
-	ProjectID string
+	Plan   string
+	OrgID  string
+	UserID string
 }
 
 func (t Target) kind() (kind, id string) {
@@ -15,10 +14,8 @@ func (t Target) kind() (kind, id string) {
 		return "plan", t.Plan
 	case t.OrgID != "":
 		return "org", t.OrgID
-	case t.UserID != "":
-		return "user", t.UserID
 	default:
-		return "project", t.ProjectID
+		return "user", t.UserID
 	}
 }
 

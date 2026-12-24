@@ -34,7 +34,12 @@ func (s *OrgService) CreateOrg(
 	req *connect.Request[orgv1.CreateOrgRequest],
 ) (*connect.Response[orgv1.CreateOrgResponse], error) {
 	in := CreateRequest{Slug: req.Msg.GetSlug(), Name: req.Msg.GetName()}
-	if p := session.PrincipalFrom(ctx); p.IsPerson() && !p.Operator {
+	p := session.PrincipalFrom(ctx)
+	// SECURITY: a key is no person, so its org would have no owner and count against no one's limit.
+	if s.orgs.CreationAllowed() && p.Source == session.SourceAPIKey {
+		return nil, &authz.ForbiddenError{Permission: authz.PersonOnly}
+	}
+	if p.IsPerson() && !p.Operator {
 		in.CreatedBy = p.UserID
 	}
 	o, err := s.orgs.Create(ctx, in)

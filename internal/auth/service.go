@@ -251,7 +251,7 @@ func (s *Service) SetPassword(ctx context.Context, email, plain string) error {
 	return s.deps.Sessions.DeleteByUser(ctx, u.ID)
 }
 
-// CreateOwnOrg creates an org userID owns, with its default project; one who already owns an org is refused (ORG006).
+// CreateOwnOrg creates an org userID owns, with its default project; one at their user.orgs_created limit is refused.
 func (s *Service) CreateOwnOrg(ctx context.Context, userID uuid.UUID, name, slug string) (*org.Org, error) {
 	return s.deps.OrgCreator.Create(ctx, org.CreateRequest{Slug: slug, Name: name, CreatedBy: userID})
 }
@@ -321,18 +321,13 @@ func (s *Service) systemSubject(ctx context.Context, userID uuid.UUID) (string, 
 	return u.IDPSubject, nil
 }
 
-// Logout deletes the session sid, ending its support session first so the visit is recorded as exited.
+// Logout ends the support visit of session sid, then deletes the session. SECURITY: a failed end never keeps the session.
 func (s *Service) Logout(ctx context.Context, sid string) error {
 	stored, ok, err := s.deps.Sessions.Load(ctx, sid)
-	if err != nil {
-		return err
-	}
 	if ok && stored.Support != nil {
-		if _, err := s.EndSupport(ctx, sid, stored.Support, SupportExit); err != nil {
-			return err
-		}
+		_, err = s.EndSupport(ctx, sid, stored.Support, SupportExit)
 	}
-	return s.deps.Sessions.Delete(ctx, sid)
+	return errors.Join(err, s.deps.Sessions.Delete(ctx, sid))
 }
 
 // SECURITY: hashing first gives equal-length inputs, so the compare time does not leak the expected length.

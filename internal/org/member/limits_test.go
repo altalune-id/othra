@@ -93,6 +93,7 @@ func TestAdd_RefusesAtOrgMembers(t *testing.T) {
 	_, err := f.svc.Add(t.Context(), org, uuid.New(), member.RoleMember)
 	assert.Equal(t, limits.OrgMembers, reachedKey(t, err))
 
+	f.svc.WithDirectory(fakeDirectory{}).WithInvites(&pendingInvites{})
 	_, err = f.svc.AddExisting(t.Context(), operator, org, uuid.New(), member.RoleMember)
 	assert.Equal(t, limits.OrgMembers, reachedKey(t, err))
 }
@@ -116,4 +117,32 @@ func TestAddFromInvite_ChecksBoth(t *testing.T) {
 	added, err = f.svc.AddFromInvite(t.Context(), org, person, member.RoleMember, uuid.Nil)
 	require.NoError(t, err, "an existing member is never refused")
 	assert.False(t, added)
+}
+
+type pendingInvites struct {
+	n      int64
+	except []string
+}
+
+func (p *pendingInvites) CountPending(_ context.Context, _ uuid.UUID, exceptEmail string) (int64, error) {
+	p.except = append(p.except, exceptEmail)
+	return p.n, nil
+}
+
+func TestAddExisting_CountsPendingInvites(t *testing.T) {
+	f := newLimitsFixture(t, map[limits.Key]int64{limits.OrgMembers: 5})
+	org, person := uuid.New(), uuid.New()
+	for range 3 {
+		require.NoError(t, f.store.Add(t.Context(), &member.Membership{ID: uuid.New(), OrgID: org, UserID: uuid.New(), Role: member.RoleMember}))
+	}
+	pending := &pendingInvites{n: 2}
+	f.svc.WithDirectory(fakeDirectory{}).WithInvites(pending)
+
+	_, err := f.svc.AddExisting(t.Context(), operator, org, person, member.RoleMember)
+	assert.Equal(t, limits.OrgMembers, reachedKey(t, err), "three members and two pending invites fill five seats")
+	assert.Equal(t, []string{mail(person)}, pending.except, "their own invite is the seat they take")
+
+	pending.n = 1
+	_, err = f.svc.AddExisting(t.Context(), operator, org, person, member.RoleMember)
+	require.NoError(t, err)
 }

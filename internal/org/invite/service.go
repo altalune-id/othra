@@ -506,6 +506,11 @@ func (s *Service) claim(ctx context.Context, a member.Actor, orgID uuid.UUID, em
 	return inv, nil
 }
 
+// CountPending returns how many live invites orgID has, other than the one for exceptEmail; it joins the transaction on ctx.
+func (s *Service) CountPending(ctx context.Context, orgID uuid.UUID, exceptEmail string) (int64, error) {
+	return s.store.CountLive(ctx, orgID, exceptEmail, s.now())
+}
+
 func (s *Service) checkSeats(ctx context.Context, orgID uuid.UUID, email string) error {
 	if s.limits == nil {
 		return nil
@@ -518,7 +523,7 @@ func (s *Service) checkSeats(ctx context.Context, orgID uuid.UUID, email string)
 	if err != nil {
 		return err
 	}
-	pending, err := s.store.CountLive(ctx, orgID, email, s.now())
+	pending, err := s.CountPending(ctx, orgID, email)
 	if err != nil {
 		return err
 	}

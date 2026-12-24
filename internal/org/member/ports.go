@@ -68,6 +68,11 @@ type Limits interface {
 	Check(ctx context.Context, key limits.Key, sub limits.Subject, used int64) error
 }
 
+// PendingInvites counts an org's live invites other than the one for exceptEmail; it joins the transaction on ctx.
+type PendingInvites interface {
+	CountPending(ctx context.Context, orgID uuid.UUID, exceptEmail string) (int64, error)
+}
+
 // SystemOrg names the deployment's system org; boot adapts the org service to it.
 type SystemOrg interface {
 	SystemOrgID(ctx context.Context) (uuid.UUID, error)

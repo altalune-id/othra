@@ -88,3 +88,24 @@ func TestToken_SuspendedIsForbiddenNotUnavailable(t *testing.T) {
 	_, ok := errors.AsType[*authn.UnavailableError](err)
 	assert.False(t, ok)
 }
+
+// SECURITY: a suspended person neither takes a seat nor gets their account linked by signing in with an invite.
+func TestLoginOIDC_SuspendedTakesNoSeat(t *testing.T) {
+	for _, linked := range []bool{true, false} {
+		f := newOIDCFixture(t, false)
+		f.withContact()
+		shop := f.addOrg(t, false)
+		publicID, _ := f.invite(t, shop, "ada@example.com", member.RoleMember)
+		ada := f.addUser(t, "ada@example.com", true)
+		if linked {
+			ada.IDPIssuer, ada.IDPSubject = ConsoleIssuer, "sub-1"
+		}
+		suspend(ada)
+		in := signIn("sub-1", "ada@example.com")
+		in.Invite = publicID
+		_, err := f.svc.LoginOIDC(t.Context(), in)
+		isSuspended(t, err)
+		assert.Empty(t, f.invites.accepted, "linked=%v", linked)
+		assert.Equal(t, linked, ada.IDPSubject != "", "a suspended account is not linked")
+	}
+}

@@ -6,7 +6,7 @@ import (
 	"github.com/altalune-id/othra/apperror"
 )
 
-// TargetNotFoundError refuses a limit target whose public id names no org, user or project.
+// TargetNotFoundError refuses a limit target whose public id names no org or user.
 type TargetNotFoundError struct{ Kind string }
 
 func (e *TargetNotFoundError) Error() string { return "admin: " + e.Kind + " not found" }

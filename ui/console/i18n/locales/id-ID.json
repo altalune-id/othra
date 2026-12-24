@@ -396,7 +396,6 @@
   "onboarding.submit": "Buat organisasi",
   "onboarding.title": "Siapkan organisasi Anda",
   "org.all": "Semua organisasi",
-  "org.create_owned": "Anda sudah memiliki organisasi, jadi tidak bisa membuat yang lain.",
   "org.empty": "Belum ada organisasi.",
   "org.name_placeholder": "Acme Corp",
   "org.new": "Organisasi baru",

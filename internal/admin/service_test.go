@@ -49,8 +49,6 @@ func TestService_Selfhosted(t *testing.T) {
 	assert.True(t, limits.IsInvalidTargetError(err))
 	_, _, err = svc.UnsetLimit(ctx, admin.Target{}, string(limits.OrgProjects))
 	assert.True(t, limits.IsInvalidTargetError(err), "no target")
-	_, _, err = svc.SetLimit(ctx, admin.Target{ProjectID: projectPublic}, string(limits.OrgProjects), 3)
-	assert.True(t, limits.IsInvalidTargetError(err), "no limit counts per project")
 	_, err = svc.ListLimits(ctx, "pro")
 	assert.True(t, limits.IsInvalidTargetError(err))
 }
@@ -58,7 +56,7 @@ func TestService_Selfhosted(t *testing.T) {
 func TestService_UnknownTargets(t *testing.T) {
 	svc := newAdmin()
 	ctx := t.Context()
-	for _, target := range []admin.Target{{UserID: "nope"}, {ProjectID: "nope"}, {OrgID: "nope"}} {
+	for _, target := range []admin.Target{{UserID: "nope"}, {OrgID: "nope"}} {
 		_, _, err := svc.UnsetLimit(ctx, target, string(limits.OrgProjects))
 		assert.True(t, admin.IsTargetNotFoundError(err), "%+v: %v", target, err)
 		assert.NotEmpty(t, err.Error())

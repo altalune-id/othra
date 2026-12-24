@@ -137,14 +137,13 @@ message UnsuspendUserResponse {
   AdminUser user = 1;
 }
 
-// LimitTarget names what a limit edit applies to: a plan, or one org, user or project.
+// LimitTarget names what a limit edit applies to: a plan, or one org or user.
 message LimitTarget {
   oneof target {
     option (buf.validate.oneof).required = true;
     string plan = 1 [(buf.validate.field).cel = {id: "limit.plan.max_len.64", expression: "this.size() <= 64 ? '' : 'must be at most 64 characters'"}];
     string org_id = 2 [(buf.validate.field).string.(othra.v1.public_id) = true];
     string user_id = 3 [(buf.validate.field).string.(othra.v1.public_id) = true];
-    string project_id = 4 [(buf.validate.field).string.(othra.v1.public_id) = true];
   }
 }
 

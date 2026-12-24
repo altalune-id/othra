@@ -100,10 +100,6 @@ func reverse(m map[string]uuid.UUID, id uuid.UUID) (string, error) {
 
 func (r refs) OrgID(_ context.Context, p string) (uuid.UUID, bool, error)  { return lookup(r.orgs, p) }
 func (r refs) UserID(_ context.Context, p string) (uuid.UUID, bool, error) { return lookup(r.users, p) }
-func (r refs) ProjectID(_ context.Context, p string) (uuid.UUID, uuid.UUID, bool, error) {
-	id, ok, err := lookup(r.projects, p)
-	return id, uuid.Nil, ok, err
-}
 func (r refs) SubjectName(ctx context.Context, sub limits.Subject) (string, error) {
 	for _, m := range []map[string]uuid.UUID{r.orgs, r.users, r.projects} {
 		if p, err := reverse(m, sub.ID); err == nil {

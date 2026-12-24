@@ -53,17 +53,9 @@ describe('org list with no orgs', () => {
     expect(navigateTo).toHaveBeenCalledWith('/onboarding', { replace: true });
   });
 
-  it('tells a cloud owner why there is no New organization', async () => {
-    setup([{ ...org, role: 'owner' }], true);
+  it.each(['admin', 'owner'])('offers New organization to a cloud %s', async (role) => {
+    setup([{ ...org, role }], true);
     const w = await mountPage(Orgs);
-    expect(w.find('[data-testid="org-create-owned"]').text()).toBe('org.create_owned');
-    expect(w.text()).not.toContain('org.new');
-  });
-
-  it('offers New organization to a cloud member who owns none', async () => {
-    setup([{ ...org, role: 'admin' }], true);
-    const w = await mountPage(Orgs);
-    expect(w.find('[data-testid="org-create-owned"]').exists()).toBe(false);
     expect(w.text()).toContain('org.new');
   });
 
