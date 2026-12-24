@@ -87,13 +87,14 @@ Packages at the repo root never import `internal/`: `apperror` (error codes, `co
 
 ## UI builds
 
-The pnpm workspace under `ui/` (packages listed in `pnpm-workspace.yaml`) builds assets that the binary embeds. The builds are not committed.
+The pnpm workspace under `ui/` (packages listed in `pnpm-workspace.yaml`) builds the assets that the binary embeds, plus the marketing site, which deploys on its own. The builds are not committed.
 
-| Package      | What                           | Build             | Embedded at                   |
-| ------------ | ------------------------------ | ----------------- | ----------------------------- |
-| `ui/console` | Nuxt 4 console SPA             | `make ui-console` | `internal/web/console/public` |
-| `ui/mcp`     | MCP Apps view                  | `make ui-mcp`     | `internal/mcp/ui/assets`      |
-| `ui/web`     | Tailwind CSS + password script | `make web`        | `internal/web/static`         |
+| Package        | What                                    | Build                                  | Embedded at                     |
+| -------------- | --------------------------------------- | -------------------------------------- | ------------------------------- |
+| `ui/console`   | Nuxt 4 console SPA                      | `make ui-console`                      | `internal/web/console/public`   |
+| `ui/mcp`       | MCP Apps view                           | `make ui-mcp`                          | `internal/mcp/ui/assets`        |
+| `ui/web`       | Tailwind CSS + password script          | `make web`                             | `internal/web/static`           |
+| `ui/marketing` | Public marketing site (Vite+, vite-ssg) | `pnpm --filter @othra/marketing build` | not embedded; Cloudflare Worker |
 
 Every surface shares one look: `ui/theme.css` holds the daisyUI themes, and `ui/base` (a Nuxt layer) holds the shared components. `ui/mcp` is plain Vite + Vue in a sandboxed iframe, so it imports `ui/base/app/components/ui/*` source directly (the `@othra/base` workspace dev dependency and `baseAliases`) and registers the two Nuxt globals those components use with `installStandalone`. A test keeps `components/ui` free of Nuxt composables, and the MCP build inlines only the icons its sources name.
 

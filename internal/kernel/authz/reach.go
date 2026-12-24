@@ -8,7 +8,7 @@ import (
 	"github.com/altalune-id/othra/internal/kernel/session"
 )
 
-// ReachOrg reports whether the caller in ctx may read inside orgID. SECURITY: no Principal reaches nothing; stdio runs as System().
+// ReachOrg reports whether the caller in ctx may read inside orgID. SECURITY: no Principal reaches nothing.
 func ReachOrg(ctx context.Context, orgID uuid.UUID) bool {
 	p := session.PrincipalFrom(ctx)
 	return trusted(p) || (orgID != uuid.Nil && orgID == p.ActiveOrgID)

@@ -2,7 +2,7 @@
 
 Use this to let an MCP host (Claude, an IDE, an agent) call an RPC. A tool and a Connect RPC are one call reached two ways: the tool is generated from an annotated rpc and calls the same `controlplane.go` handler. It has no code of its own. So the RPC comes first: [rpc.md](rpc.md).
 
-Two transports serve the same registry: `/mcp` over HTTP (an API key, a `/p/system` access token or Basic auth, no cookie) and `othra mcp` over stdio, which runs as the `session.System()` operator.
+Two transports serve the same registry: `/mcp` over HTTP (an API key, a `/p/system` access token or Basic auth, no cookie) and `othra mcp` over stdio, which serves an allowlist of it (see [Stdio](#stdio)).
 
 ## Plan
 
@@ -11,6 +11,7 @@ Two transports serve the same registry: `/mcp` over HTTP (an API key, a `/p/syst
 - [ ] Tool name: `<domain>_<verb>` in snake case (`project_create`, `webhook_retry_failed`), matching `^[a-z_][a-z0-9_]{0,63}$`, unique across all protos.
 - [ ] Does it write (`mutation: true`)? Does it delete or overwrite (`destructive: true`)? Both hints must be true to the facts; hosts use them for confirmation prompts.
 - [ ] Should the model see it, or only the MCP view (`app_only: true`, needs `ui`)? A step that sends something on the user's behalf after a draft (`member_invite_confirm`) is app-only.
+- [ ] Should stdio serve it? Only a setup or read tool that sends nothing, calls no outside service, changes no trust and returns no secret goes in `stdioTools()` (`internal/boot/mcp_stdio.go`), and in the lists of `TestStdioRegistry_ServesOnlyTheAllowlist`, `TestStdio_ServesItsOrgUnderRowLevelSecurity` and `scripts/verify-mcp-stdio-smoke.sh`.
 - [ ] Does it need a view in the MCP App (`ui: "app"`), or is the generic `DefaultView` enough?
 
 ## Build
@@ -57,10 +58,27 @@ Two transports serve the same registry: `/mcp` over HTTP (an API key, a `/p/syst
 
 ## How it behaves
 
-- `tools/list` and `tools/call` both check every permission of the tool against the caller's (`mcpinternal.ScopesFromContext`). A tool whose RPC has no table entry has no permissions and is denied, even to the stdio operator.
+- `tools/list` and `tools/call` both check every permission of the tool against the caller's (`mcpinternal.ScopesFromContext`). A tool whose RPC has no table entry has no permissions and is denied, even to an operator.
 - A request that breaks its rules is refused with `GEN004` and the same `violations` as on `/api`. Bad JSON is `INVALID_ARGUMENT`; a missing permission is `FORBIDDEN`.
 - A tool failure is a tool result with `isError`, never a JSON-RPC error. App errors carry their catalog code, message, meta and violations (`mcpinternal.ErrorPayload`); anything else is `GEN900`.
 - With `mcp.appsUI` off, app-only tools are not registered and `ui` metadata is not sent.
+
+## Stdio
+
+`othra mcp` serves tools over stdin and stdout in-process, with the same configuration as `serve`; it needs no `mcp.enabled` and no sign-in.
+
+- It acts as `session.System(org)`: pinned to one org and holding what an org-wide API key may hold, never an operator. It reaches only that org; `org_list` lists only it.
+- The org is `--org-id <public id>`, else the only org. The exit codes:
+
+  | Exit | When                                                                   |
+  | ---- | ---------------------------------------------------------------------- |
+  | 6    | no org yet: finish the install first (`INS002`)                        |
+  | 2    | several orgs and no `--org-id`; the message lists their ids (`GEN004`) |
+  | 3    | `--org-id` names no org (`ORG001`)                                     |
+
+- It serves the `stdioTools()` allowlist only: the read tools and `project_create`. It leaves out every tool that sends something (`member_invite`, `webhook_retry_failed`), calls out (`resource_server_verify`), changes trust (`client_update`, `resource_server_link_create`, `upstream_set_enabled`), returns a secret (`client_create`, `webhook_create`), rotates a key, revokes, deletes or creates another org. A new tool stays off until added there.
+- Logs and console-driver mail go to stderr; stdout carries JSON-RPC only. `scripts/verify-mcp-stdio-smoke.sh` (CI job `mcp-stdio-smoke`) checks the pin, the exit codes, the allowlist, a write and the stdout stream on a throwaway Postgres.
+- A stored browser session naming the system source never loads, so no cookie becomes the stdio principal.
 
 ## Review
 

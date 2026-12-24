@@ -107,9 +107,9 @@ func TestSecretRPCs_ForAPersonOnly(t *testing.T) {
 	assert.Equal(t, apperror.CodeClientSecretPersonOnly, codeOf(err))
 	_, err = f.cp.RevokeClientSecret(f.key, connect.NewRequest(&clientv1.RevokeClientSecretRequest{ProjectId: f.projectPub, ClientId: c.GetId(), SecretId: c.GetId()}))
 	assert.Equal(t, apperror.CodeClientSecretPersonOnly, codeOf(err))
-	_, err = f.cp.GenerateClientSecret(session.PrincipalInto(context.Background(), session.System()),
+	_, err = f.cp.GenerateClientSecret(session.PrincipalInto(context.Background(), session.Principal{Source: session.SourceBasic, Operator: true}),
 		connect.NewRequest(&clientv1.GenerateClientSecretRequest{ProjectId: f.projectPub, ClientId: c.GetId()}))
-	assert.Equal(t, apperror.CodeClientSecretPersonOnly, codeOf(err), "the stdio operator is not a person")
+	assert.Equal(t, apperror.CodeClientSecretPersonOnly, codeOf(err), "an operator is not a person")
 	assert.Zero(t, f.h.store.SecretCount())
 
 	gen, err := f.cp.GenerateClientSecret(f.person, connect.NewRequest(&clientv1.GenerateClientSecretRequest{ProjectId: f.projectPub, ClientId: c.GetId()}))

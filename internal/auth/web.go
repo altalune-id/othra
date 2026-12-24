@@ -16,7 +16,6 @@ import (
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/auth/views"
 	"github.com/altalune-id/othra/internal/kernel/session"
-	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/internal/user"
 	"github.com/altalune-id/othra/internal/web/layout"
 )
@@ -126,9 +125,7 @@ func (h *Web) viewOf(ctx context.Context, p session.Principal) (principalView, e
 	}
 	var err error
 	// SECURITY: the lookups run in the principal's own active org, the scope row-level security reads them under.
-	if p.ActiveOrgID != uuid.Nil {
-		ctx = tenant.Into(ctx, tenant.Context{OrgID: p.ActiveOrgID, UserID: p.UserID})
-	}
+	ctx = session.WithTenant(ctx, p)
 	if p.UserID != uuid.Nil {
 		if v.UserID, err = h.ids.UserPublicID(ctx, p.UserID); err != nil {
 			return principalView{}, err

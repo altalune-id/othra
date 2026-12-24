@@ -105,7 +105,8 @@ expands the variable when it connects:
 ```
 
 MCP clients can also sign a person in with OAuth instead of a key: see
-[sign in to MCP with OAuth](docs/deployment.md#sign-in-to-mcp-with-oauth). Whatever an agent reads through these tools
+[sign in to MCP with OAuth](docs/deployment.md#sign-in-to-mcp-with-oauth). On the server itself, `othra mcp` serves
+a smaller set of tools over stdio, without a key. Whatever an agent reads through these tools
 goes into its model's context.
 
 ## Other ways to run

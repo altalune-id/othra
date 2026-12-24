@@ -78,6 +78,8 @@ Then open what you changed: a console page in the browser, a CLI command in a te
 
 ## UI
 
+`ui/marketing` is the exception to this section: it prerenders with vite-ssg, aliases `vite` to the Vite+ core, tests with `vite-plus/test`, has its own theme and is not embedded; see `ui/marketing/README.md`.
+
 **daisyUI**
 
 - daisyUI 5 is installed in three packages, pinned in the `pnpm-workspace.yaml` catalog: the console (`ui/console`, Tailwind 4 through `@tailwindcss/vite`, CSS in `app/assets/css/main.css`), the sign-in pages (`ui/web/app.css`, which scans `internal/**/*.templ`; run `make web-css` after adding classes) and the MCP view (`ui/mcp/src/style.css`: `themes: false`, `@import` of `ui/theme.css`, and `@source` on `ui/mcp/src` and `ui/base/app/components/ui`).

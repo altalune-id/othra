@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/altalune-id/othra/internal/kernel/tenant"
 )
 
 // Source names the credential a Principal came from.
@@ -21,9 +23,9 @@ const (
 	SourceSystem Source = "system"
 )
 
-// System is the Principal of a trusted local process: `othra mcp` over stdio, run by whoever holds the DB DSN.
-func System() Principal {
-	return Principal{Source: SourceSystem, Name: "stdio", Operator: true}
+// System is the Principal of `othra mcp` over stdio, pinned to orgID with the scopes an org-wide key may hold.
+func System(orgID uuid.UUID) Principal {
+	return Principal{Source: SourceSystem, Name: "stdio", ActiveOrgID: orgID, Scopes: []string{"*"}}
 }
 
 // Principal is the authenticated caller. SECURITY: Scopes, Operator and reach fields are rebuilt per request, never persisted.
@@ -73,6 +75,14 @@ func PrincipalInto(ctx context.Context, p Principal) context.Context {
 func PrincipalFrom(ctx context.Context) Principal {
 	p, _ := ctx.Value(principalKey{}).(Principal)
 	return p
+}
+
+// WithTenant returns ctx scoped to p's active org, project and user, or ctx unchanged when p has no active org.
+func WithTenant(ctx context.Context, p Principal) context.Context {
+	if p.ActiveOrgID == uuid.Nil {
+		return ctx
+	}
+	return tenant.Into(ctx, tenant.Context{OrgID: p.ActiveOrgID, ProjectID: p.ActiveProjectID, UserID: p.UserID})
 }
 
 type sidKey struct{}

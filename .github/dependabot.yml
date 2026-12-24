@@ -16,9 +16,12 @@ updates:
     schedule:
       interval: weekly
     groups:
+      vite-plus:
+        patterns: [vite-plus, "@voidzero-dev/vite-plus-core"]
       npm-minor-patch:
         update-types: [minor, patch]
     ignore:
+      # Majors are upgraded on purpose; pnpm stays on 10 (packageManager)
       - dependency-name: "*"
         update-types: [version-update:semver-major]
 

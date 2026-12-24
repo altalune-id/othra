@@ -13,14 +13,11 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/google/uuid"
-
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/kernel/authn"
 	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/ratelimit"
 	"github.com/altalune-id/othra/internal/kernel/session"
-	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/internal/kernel/tokens"
 	"github.com/altalune-id/othra/internal/permission"
 	rootmcp "github.com/altalune-id/othra/mcp"
@@ -87,10 +84,7 @@ func Authenticate(o AuthOptions) func(http.Handler) http.Handler {
 					return
 				}
 			}
-			ctx := session.PrincipalInto(r.Context(), p)
-			if p.ActiveOrgID != uuid.Nil {
-				ctx = tenant.Into(ctx, tenant.Context{OrgID: p.ActiveOrgID, ProjectID: p.ActiveProjectID, UserID: p.UserID})
-			}
+			ctx := session.WithTenant(session.PrincipalInto(r.Context(), p), p)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
