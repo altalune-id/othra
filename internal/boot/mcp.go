@@ -48,6 +48,10 @@ func buildMCPServer(cfg config.MCPConfig, svcs *Services, log *slog.Logger, allo
 	if !cfg.Enabled {
 		return nil
 	}
+	return newMCPServer(cfg, mcpRegistry(svcs), log, allowedHosts...)
+}
+
+func mcpRegistry(svcs *Services) *rootmcp.Registry {
 	registry := rootmcp.NewRegistry()
 	refs := newPublicIDs(svcs)
 	validate := svcs.Validator.Validate
@@ -70,7 +74,10 @@ func buildMCPServer(cfg config.MCPConfig, svcs *Services, log *slog.Logger, allo
 	authSvc := auth.NewControlPlane(svcs.Orgs, svcs.Projects, svcs.Users, svcs.Auth).
 		WithFileUploads(svcs.Caps.FileUploads).WithPasswords(svcs.Caps.Passwords)
 	authv1mcp.RegisterAuthServiceTools(registry, authSvc, permission.For, validate)
+	return registry
+}
 
+func newMCPServer(cfg config.MCPConfig, registry *rootmcp.Registry, log *slog.Logger, allowedHosts ...string) *rootmcp.Server {
 	srv := rootmcp.NewServer(
 		rootmcp.WithImplementation("othra", version.Default()),
 		rootmcp.WithRegistry(registry),

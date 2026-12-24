@@ -1,0 +1,7 @@
+{
+  "name": "altalune-othra-site",
+  "compatibility_date": "2026-11-17",
+  "assets": { "directory": "./dist", "base_path": "/othra" },
+  "routes": [{ "pattern": "altalune.id/othra*", "zone_name": "altalune.id" }],
+  "workers_dev": false
+}

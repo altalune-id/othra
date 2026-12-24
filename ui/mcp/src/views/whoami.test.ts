@@ -25,7 +25,7 @@ describe('whoamiTitle', () => {
 
   it('labels a key, system and basic', () => {
     expect(whoamiTitle({ source: 'apikey', keyHint: 'k1x9' })).toBe('API key');
-    expect(whoamiTitle({ source: 'system', name: 'stdio', operator: true })).toBe('System (stdio)');
+    expect(whoamiTitle({ source: 'system', name: 'stdio' })).toBe('System (stdio)');
     expect(whoamiTitle({ source: 'basic', name: 'admin', operator: true })).toBe('Operator (basic)');
   });
 });
@@ -56,7 +56,7 @@ describe('whoamiRows', () => {
 
   it('shows nothing for missing fields', () => {
     expect(whoamiRows({})).toEqual([]);
-    expect(whoamiRows({ source: 'system', name: 'stdio', operator: true })).toEqual([]);
+    expect(whoamiRows({ source: 'system', name: 'stdio' })).toEqual([]);
     for (const v of [...values({ source: 'apikey' }), ...values({ source: 'local', email: 'a@b.c' })]) {
       expect(v).not.toMatch(/undefined|null/);
     }

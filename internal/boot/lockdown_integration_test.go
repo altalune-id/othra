@@ -191,11 +191,11 @@ func TestLockdown_StaleCookieNoLoop(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, rec.Code, "the console's API call answers 401, which the SPA turns into one redirect")
 }
 
-func TestLockdown_StdioStillTrusted(t *testing.T) {
-	ctx := session.PrincipalInto(context.Background(), session.System())
+func TestLockdown_OperatorStillTrusted(t *testing.T) {
+	ctx := session.PrincipalInto(context.Background(), session.Principal{Source: session.SourceBasic, Operator: true})
 	notPerson := slices.DeleteFunc(allMCPScopes(), func(s string) bool { return s == authz.PersonOnly })
-	assert.Equal(t, notPerson, mcpinternal.ScopesFromContext(ctx), "stdio holds everything but the person-only marker")
-	assert.True(t, authz.ReachWholeOrg(ctx, uuid.New()), "stdio reaches every org")
+	assert.Equal(t, notPerson, mcpinternal.ScopesFromContext(ctx), "an operator holds everything but the person-only marker")
+	assert.True(t, authz.ReachWholeOrg(ctx, uuid.New()), "an operator reaches every org")
 	assert.Empty(t, mcpinternal.ScopesFromContext(context.Background()), "no Principal holds no scope")
 }
 

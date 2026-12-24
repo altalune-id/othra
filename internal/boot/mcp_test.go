@@ -240,29 +240,6 @@ func TestBuildMCPHandler(t *testing.T) {
 	assert.Equal(t, "Bearer", rec.Header().Get("WWW-Authenticate"))
 }
 
-func TestApp_RunMCPActsAsSystem(t *testing.T) {
-	seen := make(chan session.Principal, 1)
-	reg := rootmcp.NewRegistry()
-	reg.Register(rootmcp.ToolSpec{Name: "probe", Scopes: []string{scope.WebhookRead}, Handler: func(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
-		seen <- session.PrincipalFrom(ctx)
-		return json.RawMessage(`{}`), nil
-	}}, nil)
-	app := &App{MCP: rootmcp.NewServer(rootmcp.WithRegistry(reg), rootmcp.WithScopes(mcpinternal.ScopesFromContext))}
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	clientT, serverT := sdkmcp.NewInMemoryTransports()
-	go func() { _ = app.runMCP(ctx, serverT) }()
-	cs, err := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "t", Version: "v0"}, nil).Connect(ctx, clientT, nil)
-	require.NoError(t, err)
-	defer func() { _ = cs.Close() }()
-
-	res, err := cs.CallTool(ctx, &sdkmcp.CallToolParams{Name: "probe"})
-	require.NoError(t, err)
-	require.False(t, res.IsError, "%+v", res.Content)
-	assert.Equal(t, session.System(), <-seen)
-}
-
 // SECURITY: every published tool takes its permissions from permission.Table, through its RPC.
 func TestMCPTools_PermissionsComeFromTheTable(t *testing.T) {
 	srv := buildMCPServer(config.MCPConfig{Enabled: true}, &Services{Orgs: org.NewService(&fakes.OrgStore{}, fakes.Transactor{}, fakes.NoMemberRoles{}, nil, nil)}, nil)
@@ -330,12 +307,12 @@ func TestMCPTools_UnmappedProcedureIsDenied(t *testing.T) {
 		}
 		return permission.For(procedure)
 	}, (*controlplane.Validator)(nil).Validate)
-	app := &App{MCP: rootmcp.NewServer(rootmcp.WithRegistry(reg), rootmcp.WithScopes(mcpinternal.ScopesFromContext))}
+	srv := rootmcp.NewServer(rootmcp.WithRegistry(reg), rootmcp.WithScopes(mcpinternal.ScopesFromContext))
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	clientT, serverT := sdkmcp.NewInMemoryTransports()
-	go func() { _ = app.runMCP(ctx, serverT) }()
+	go func() { _ = runMCP(ctx, srv, serverT, fakes.Operator()) }()
 	cs, err := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "t", Version: "v0"}, nil).Connect(ctx, clientT, nil)
 	require.NoError(t, err)
 	defer func() { _ = cs.Close() }()
@@ -346,22 +323,21 @@ func TestMCPTools_UnmappedProcedureIsDenied(t *testing.T) {
 	for _, tool := range list.Tools {
 		listed = append(listed, tool.Name)
 	}
-	assert.Equal(t, []string{orgv1mcp.OrgCreateToolName, orgv1mcp.OrgListToolName}, listed, "system sees every mapped tool, not the unmapped one")
+	assert.Equal(t, []string{orgv1mcp.OrgCreateToolName, orgv1mcp.OrgListToolName}, listed, "the operator sees every mapped tool, not the unmapped one")
 
 	res, err := cs.CallTool(ctx, &sdkmcp.CallToolParams{Name: orgv1mcp.OrgGetToolName, Arguments: map[string]any{"id": "x"}})
 	require.NoError(t, err)
-	assert.True(t, res.IsError, "even the system operator cannot call a tool whose RPC has no permission")
+	assert.True(t, res.IsError, "even the operator cannot call a tool whose RPC has no permission")
 }
 
 // SECURITY: the model must never be offered the tool that sends a drafted invite.
 func TestMCPTools_InviteConfirmIsForTheAppOnly(t *testing.T) {
 	list := func(appsUI bool) map[string]*sdkmcp.Tool {
 		srv := buildMCPServer(config.MCPConfig{Enabled: true, AppsUI: appsUI}, &Services{Orgs: org.NewService(&fakes.OrgStore{}, fakes.Transactor{}, fakes.NoMemberRoles{}, nil, nil)}, nil)
-		app := &App{MCP: srv}
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 		clientT, serverT := sdkmcp.NewInMemoryTransports()
-		go func() { _ = app.runMCP(ctx, serverT) }()
+		go func() { _ = runMCP(ctx, srv, serverT, fakes.Operator()) }()
 		cs, err := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "t", Version: "v0"}, nil).Connect(ctx, clientT, nil)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = cs.Close() })
