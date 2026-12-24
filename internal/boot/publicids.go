@@ -9,6 +9,7 @@ import (
 	"github.com/altalune-id/othra/internal/client"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/internal/org"
+	"github.com/altalune-id/othra/internal/org/role"
 	"github.com/altalune-id/othra/internal/project"
 	"github.com/altalune-id/othra/internal/user"
 	"github.com/altalune-id/othra/internal/webhook"
@@ -20,6 +21,7 @@ type publicIDs struct {
 	users    *user.Service
 	webhooks webhook.Store
 	console  consolePages
+	roles    *role.Service
 }
 
 func newPublicIDs(s *Services) publicIDs {
@@ -29,6 +31,7 @@ func newPublicIDs(s *Services) publicIDs {
 		users:    s.Users,
 		webhooks: s.WebhookStore,
 		console:  s.ConsolePages,
+		roles:    s.Roles,
 	}
 }
 
@@ -78,11 +81,11 @@ func (p publicIDs) OrgPublicID(ctx context.Context, id uuid.UUID) (string, error
 }
 
 func (p publicIDs) ProjectID(ctx context.Context, publicID string) (id, orgID uuid.UUID, ok bool, err error) {
-	pr, err := p.projects.ByPublicID(ctx, publicID)
+	r, err := p.projects.RefByPublicID(ctx, publicID)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, false, notFoundIsAbsent(err)
 	}
-	return pr.ID, pr.OrgID, true, nil
+	return r.ID, r.OrgID, true, nil
 }
 
 func (p publicIDs) ProjectPublicID(ctx context.Context, id uuid.UUID) (string, error) {
@@ -124,6 +127,18 @@ func (p publicIDs) ResourcePublicID(ctx context.Context, orgID, id uuid.UUID) (p
 		return "", false, notFoundIsAbsent(err)
 	}
 	return e.PublicID, true, nil
+}
+
+// RoleID resolves a custom role's public id to its id and org.
+func (p publicIDs) RoleID(ctx context.Context, publicID string) (id, orgID uuid.UUID, ok bool, err error) {
+	if p.roles == nil {
+		return uuid.Nil, uuid.Nil, false, nil
+	}
+	id, orgID, err = p.roles.Resolve(ctx, publicID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, false, notFoundIsAbsent(err)
+	}
+	return id, orgID, true, nil
 }
 
 func notFoundIsAbsent(err error) error {

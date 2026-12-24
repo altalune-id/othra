@@ -5,11 +5,15 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orgv1 "github.com/altalune-id/othra/gen/go/org/v1"
 	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/session"
+	"github.com/altalune-id/othra/internal/kernel/tenant"
+	"github.com/altalune-id/othra/scope"
 )
 
 // OrgService implements org.v1.OrgService.
@@ -30,7 +34,12 @@ func (s *OrgService) CreateOrg(
 	req *connect.Request[orgv1.CreateOrgRequest],
 ) (*connect.Response[orgv1.CreateOrgResponse], error) {
 	in := CreateRequest{Slug: req.Msg.GetSlug(), Name: req.Msg.GetName()}
-	if p := session.PrincipalFrom(ctx); p.IsPerson() && !p.Operator {
+	p := session.PrincipalFrom(ctx)
+	// SECURITY: a key is no person, so its org would have no owner and count against no one's limit.
+	if s.orgs.CreationAllowed() && p.Source == session.SourceAPIKey {
+		return nil, &authz.ForbiddenError{Permission: authz.PersonOnly}
+	}
+	if p.IsPerson() && !p.Operator {
 		in.CreatedBy = p.UserID
 	}
 	o, err := s.orgs.Create(ctx, in)
@@ -117,6 +126,50 @@ func (s *OrgService) UpdateOrg(
 		return nil, err
 	}
 	return connect.NewResponse(&orgv1.UpdateOrgResponse{Org: OrgProto(o)}), nil
+}
+
+// ListOrgActivity pages an organization's audit events, newest first.
+func (s *OrgService) ListOrgActivity(
+	ctx context.Context,
+	req *connect.Request[orgv1.ListOrgActivityRequest],
+) (*connect.Response[orgv1.ListOrgActivityResponse], error) {
+	o, err := s.reachable(ctx, req.Msg.GetOrgId(), authz.ReachWholeOrg)
+	if err != nil {
+		return nil, err
+	}
+	ctx = tenant.WithOrg(ctx, o.ID)
+	if !authz.Allowed(ctx, scope.MemberWrite) {
+		return nil, &authz.ForbiddenError{Permission: scope.MemberWrite}
+	}
+	after, err := audit.ParseCursor(req.Msg.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	entries, next, err := s.orgs.ListActivity(ctx, o.ID, after, activityPageSize(req.Msg.GetPageSize()))
+	if err != nil {
+		return nil, err
+	}
+	out := &orgv1.ListOrgActivityResponse{Events: make([]*orgv1.AuditEvent, 0, len(entries)), NextPageToken: next.Token()}
+	for _, e := range entries {
+		out.Events = append(out.Events, AuditEventProto(e))
+	}
+	return connect.NewResponse(out), nil
+}
+
+func activityPageSize(n int32) int {
+	if n <= 0 {
+		return 50
+	}
+	return min(int(n), 100)
+}
+
+// AuditEventProto maps an audit entry to its wire form, every id public.
+func AuditEventProto(e audit.Entry) *orgv1.AuditEvent {
+	return &orgv1.AuditEvent{
+		Id: e.PublicID, OccurredAt: timestamppb.New(e.OccurredAt), ActorKind: string(e.ActorKind), ActorId: e.ActorPublicID,
+		ActorEmail: e.ActorEmail, Action: e.Action, TargetKind: e.TargetKind, TargetId: e.TargetID, ProjectId: e.ProjectPublicID,
+		Reason: e.Reason, Detail: e.Detail,
+	}
 }
 
 // SECURITY: an unknown public id and an org out of reach answer the same not-found.

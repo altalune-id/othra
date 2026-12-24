@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -81,14 +82,6 @@ func (s *Service) LinkIDP(ctx context.Context, id uuid.UUID, issuer, subject str
 	return linked, nil
 }
 
-// Lock locks the user's row in the unit of work on ctx, so a check-then-write about them runs once at a time.
-func (s *Service) Lock(ctx context.Context, id uuid.UUID) error {
-	if err := s.store.Lock(ctx, id); err != nil {
-		return s.errOrReport(ctx, "user: lock", err)
-	}
-	return nil
-}
-
 // CreateLinked persists a new user with no password who signs in only through the identity issuer and subject.
 func (s *Service) CreateLinked(ctx context.Context, email, name, issuer, subject string) (*User, error) {
 	u, err := New(email, name)
@@ -165,6 +158,31 @@ func (s *Service) AcceptTerms(ctx context.Context, id uuid.UUID) (*User, error) 
 		return nil, s.errOrReport(ctx, "user: accept terms", err)
 	}
 	return u, nil
+}
+
+// RecordSignIn stamps the user's last sign-in at at.
+func (s *Service) RecordSignIn(ctx context.Context, id uuid.UUID, at time.Time) error {
+	if err := s.store.RecordSignIn(ctx, id, at); err != nil {
+		return s.errOrReport(ctx, "user: record sign-in", err)
+	}
+	return nil
+}
+
+// Suspend marks the user suspended at at.
+func (s *Service) Suspend(ctx context.Context, id uuid.UUID, at time.Time) error {
+	at = at.UTC()
+	if err := s.store.SetSuspended(ctx, id, &at); err != nil {
+		return s.errOrReport(ctx, "user: suspend", err)
+	}
+	return nil
+}
+
+// Unsuspend lifts the user's suspension.
+func (s *Service) Unsuspend(ctx context.Context, id uuid.UUID) error {
+	if err := s.store.SetSuspended(ctx, id, nil); err != nil {
+		return s.errOrReport(ctx, "user: unsuspend", err)
+	}
+	return nil
 }
 
 func (s *Service) errOrReport(ctx context.Context, message string, err error) error {

@@ -28,29 +28,9 @@ func (s *postgresStore) ByID(ctx context.Context, id uuid.UUID) (*Project, error
 	return row.toProject(), nil
 }
 
-// ByPublicID loads a project by its public id.
-func (s *postgresStore) ByPublicID(ctx context.Context, publicID string) (*Project, error) {
-	stmt := postgres.SELECT(s.columns()).
-		FROM(s.projects).
-		WHERE(s.projects.PublicID.EQ(postgres.String(publicID))).
-		LIMIT(1)
-	var row projectRow
-	if err := db.Read(ctx, s.pool, func(q qrm.DB) error { return stmt.QueryContext(ctx, q, &row) }); err != nil {
-		if db.IsNoRows(err) {
-			return nil, &NotFoundError{ID: publicID}
-		}
-		return nil, fmt.Errorf("project.postgres: ByPublicID: %w", err)
-	}
-	return row.toProject(), nil
-}
-
-// RefByPublicID loads a project's ids and slugs, with its org's slug, by its public id.
+// RefByPublicID names a project of any org through a definer, so the caller can check reach before it scopes to that org.
 func (s *postgresStore) RefByPublicID(ctx context.Context, publicID string) (*Ref, error) {
-	p, o := s.projects, s.orgs
-	stmt := postgres.SELECT(p.ID, p.OrgID, p.Slug, o.Slug).
-		FROM(p.INNER_JOIN(o, o.ID.EQ(p.OrgID))).
-		WHERE(p.PublicID.EQ(postgres.String(publicID))).
-		LIMIT(1)
+	stmt := postgres.RawStatement(s.resolvePublicID, postgres.RawArgs{"#publicID": publicID})
 	var row struct {
 		ID      uuid.UUID `alias:"projects.id"`
 		OrgID   uuid.UUID `alias:"projects.org_id"`
@@ -142,4 +122,17 @@ func (s *postgresStore) ResolveIssuer(ctx context.Context, handle string) (*Issu
 		LogoKey: derefString(row.LogoKey), TermsURL: row.TermsURL, PrivacyURL: row.PrivacyURL,
 		TermsVersion: row.TermsVersion, TermsPublishedAt: utcPtr(row.TermsPublishedAt), SignInEmailLink: row.SignInEmailLink,
 	}, nil
+}
+
+// Count counts orgID's projects, the console project aside.
+func (s *postgresStore) Count(ctx context.Context, orgID uuid.UUID) (int64, error) {
+	stmt := postgres.SELECT(postgres.COUNT(postgres.STAR).AS("count")).FROM(s.projects).WHERE(
+		s.projects.OrgID.EQ(postgres.UUID(orgID)).AND(s.projects.IssuerHandle.NOT_EQ(postgres.Text(SystemHandle))))
+	var res struct {
+		Count int64 `alias:"count"`
+	}
+	if err := db.Read(ctx, s.pool, func(q qrm.DB) error { return stmt.QueryContext(ctx, q, &res) }); err != nil {
+		return 0, fmt.Errorf("project.postgres: Count: %w", err)
+	}
+	return res.Count, nil
 }

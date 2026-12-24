@@ -20,6 +20,9 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
+	"github.com/altalune-id/othra/internal/kernel/authz"
+	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/org/member"
 	"github.com/altalune-id/othra/internal/permission"
 )
@@ -37,6 +40,8 @@ func fillProbe(msg *dynamicpb.Message) {
 		case fd.IsList() && fd.Name() == "event_types":
 			list := msg.Mutable(fd).List()
 			list.Append(protoreflect.ValueOfString("invite.created"))
+		case fd.IsList() && fd.Name() == "permissions":
+			msg.Mutable(fd).List().Append(protoreflect.ValueOfString("webhook:read"))
 		case fd.IsList() && fd.Name() == "redirect_uris":
 			msg.Mutable(fd).List().Append(protoreflect.ValueOfString("https://example.com/probe"))
 		case fd.Kind() == protoreflect.EnumKind:
@@ -108,7 +113,9 @@ func errorText(t *testing.T, err error) string {
 func TestPublicIDs_NoRPCAnswersWithAUUID(t *testing.T) {
 	f := newAPIFixture(t)
 	s := seedReach(t, f)
-	cookie, _, _ := f.personCookieIn(t, s.orgB, "b-owner@example.com", member.RoleOwner)
+	cookie, owner, _ := f.personCookieIn(t, s.orgB, "b-owner@example.com", member.RoleOwner)
+	_, err := f.svcs.Orgs.Update(session.PrincipalInto(t.Context(), owner), s.orgB, "Org B renamed", "org-b")
+	require.NoError(t, err, "an audit row with a person as actor, so ListOrgActivity answers with one")
 	table := permission.Table()
 	var answered []string
 	for _, proc := range reachOrder() {
@@ -125,11 +132,20 @@ func TestPublicIDs_NoRPCAnswersWithAUUID(t *testing.T) {
 			answered = append(answered, proc)
 		}
 		assert.Empty(t, uuidShaped.FindAllString(body, -1), "%s answered with a UUID: %s", proc, body)
+		if proc == orgv1connect.OrgServiceListOrgActivityProcedure {
+			assert.Contains(t, body, `"actorKind":"user"`, "the activity holds the rename")
+		}
 	}
 	for _, proc := range reachOrder() {
 		if !slices.ContainsFunc(table[proc], func(p string) bool { return !strings.HasSuffix(p, ":read") }) {
 			assert.Contains(t, answered, proc, "a read must succeed, or its response is never checked")
 		}
 	}
-	assert.Greater(t, len(answered), len(table)/2, "most RPCs must succeed for the check to mean anything: %v", answered)
+	reachable := 0
+	for _, perms := range table {
+		if !slices.Contains(perms, authz.StaffOnly) {
+			reachable++
+		}
+	}
+	assert.Greater(t, len(answered), reachable/2, "most RPCs must succeed for the check to mean anything: %v", answered)
 }

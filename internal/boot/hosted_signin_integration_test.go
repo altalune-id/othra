@@ -72,7 +72,7 @@ func newSignInFixture(t *testing.T, opts ...func(*config.Config)) *signInFixture
 	public, hosted := buildIssuerRoutes(cfg, svcs, inProcess, nil, nil)
 	srv.Config.Handler = buildHTTPHandler(httpSurfaces{
 		routes: buildRoutes(cfg, svcs, rp, nil, nil), public: public, hosted: hosted,
-		session: buildSessionMiddleware(svcs, nil), installRequired: required,
+		session: buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil), installRequired: required,
 	})
 	f := &signInFixture{t: t, srv: srv, svcs: svcs, db: sqlDB, pool: pool, cfg: cfg}
 	f.c = f.client()

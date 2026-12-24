@@ -1,7 +1,7 @@
 import type { Role } from './roles';
 
 import { describe, expect, it } from 'vitest';
-import { canChange, canRemove, inviteRoles, roleOptions, roles } from './roles';
+import { canChange, canRemove, covers, inviteRoles, roleKey, roleOptions, roles, splitKey } from './roles';
 
 // Same rows as member.Authorize's table test (internal/org/member/rules_test.go), minus the operator: the console viewer is always a person.
 const viewers: Record<string, string> = { 'owner': 'owner', 'admin': 'admin', 'member': 'member', 'non-member': '' };
@@ -52,12 +52,31 @@ describe('canChange and canRemove', () => {
   });
 });
 
+describe('a custom role holding every permission', () => {
+  const all = { id: 'K8sQ2mVx7LpRt4WzNc9Ya', name: 'Everything', permissions: ['*'] };
+  const viewer = { userId: 'v', role: 'custom', roleId: all.id };
+  const owner = { userId: 't', role: 'owner' };
+  const admin = { userId: 't', role: 'admin' };
+
+  it('is still no owner, as the server answers', () => {
+    expect(canRemove(viewer, owner, [all])).toBe(false);
+    expect(canChange(viewer, owner, 'member', [all])).toBe(false);
+    expect(canChange(viewer, admin, 'owner', [all])).toBe(false);
+    expect(inviteRoles(viewer, [all])).toEqual(['admin', 'member', `custom:${all.id}`]);
+  });
+
+  it('still manages everyone else', () => {
+    expect(canRemove(viewer, admin, [all])).toBe(true);
+    expect(canChange(viewer, admin, 'member', [all])).toBe(true);
+  });
+});
+
 describe('inviteRoles', () => {
   it('lets owners invite to any role and admins to admin or member', () => {
-    expect(inviteRoles('owner')).toEqual(['owner', 'admin', 'member']);
-    expect(inviteRoles('admin')).toEqual(['admin', 'member']);
-    expect(inviteRoles('member')).toEqual([]);
-    expect(inviteRoles('')).toEqual([]);
+    expect(inviteRoles({ userId: 'v', role: 'owner' })).toEqual(['owner', 'admin', 'member']);
+    expect(inviteRoles({ userId: 'v', role: 'admin' })).toEqual(['admin', 'member']);
+    expect(inviteRoles({ userId: 'v', role: 'member' })).toEqual([]);
+    expect(inviteRoles({ userId: 'v', role: '' })).toEqual([]);
   });
 });
 
@@ -68,5 +87,44 @@ describe('roleOptions', () => {
     expect(roleOptions({ userId: 'v', role: 'admin' }, { userId: 't', role: 'owner' })).toEqual([]);
     expect(roleOptions({ userId: 'v', role: 'member' }, { userId: 't', role: 'admin' })).toEqual([]);
     expect(roleOptions({ userId: 'v', role: 'owner' }, { userId: 'v', role: 'owner' })).toEqual([]);
+  });
+});
+
+describe('custom roles', () => {
+  const custom = [
+    { id: 'r1', name: 'Viewer', permissions: ['webhook:read'] },
+    { id: 'r2', name: 'Wide', permissions: ['org:write'] },
+    { id: 'r3', name: 'Lead', permissions: ['member:read', 'member:write', 'webhook:read'] },
+  ];
+
+  it('keys a custom role by its id', () => {
+    expect(roleKey('custom', 'r1')).toBe('custom:r1');
+    expect(roleKey('admin')).toBe('admin');
+    expect(splitKey('custom:r1')).toEqual({ role: 'custom', roleId: 'r1' });
+    expect(splitKey('member')).toEqual({ role: 'member', roleId: '' });
+  });
+
+  it('compares permissions by what they cover, like scope.Covers', () => {
+    expect(covers(['webhook:*'], ['webhook:read', 'webhook:write'])).toBe(true);
+    expect(covers(['webhook:read'], ['webhook:*'])).toBe(false);
+    expect(covers(['*'], ['org:write'])).toBe(true);
+  });
+
+  it('lists built-in roles first, then the custom roles the viewer covers', () => {
+    expect(inviteRoles({ userId: 'v', role: 'owner' }, custom)).toEqual(['owner', 'admin', 'member', 'custom:r1', 'custom:r2', 'custom:r3']);
+    expect(inviteRoles({ userId: 'v', role: 'admin' }, custom)).toEqual(['admin', 'member', 'custom:r1', 'custom:r3']);
+  });
+
+  it('judges a custom viewer and a custom target by their permissions', () => {
+    const lead = { userId: 'v', role: 'custom', roleId: 'r3' };
+    expect(canChange(lead, { userId: 't', role: 'custom', roleId: 'r1' }, 'member', custom)).toBe(false);
+    expect(canRemove(lead, { userId: 't', role: 'custom', roleId: 'r1' }, custom)).toBe(true);
+    expect(canRemove(lead, { userId: 't', role: 'member' }, custom)).toBe(false);
+    expect(canChange({ userId: 'v', role: 'admin' }, { userId: 't', role: 'custom', roleId: 'r2' }, 'member', custom)).toBe(false);
+    expect(roleOptions({ userId: 'v', role: 'admin' }, { userId: 't', role: 'member' }, custom)).toEqual(['admin', 'member', 'custom:r1', 'custom:r3']);
+  });
+
+  it('refuses an unknown custom role', () => {
+    expect(canChange({ userId: 'v', role: 'owner' }, { userId: 't', role: 'member' }, 'custom:gone', custom)).toBe(false);
   });
 });

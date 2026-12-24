@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="internal/web/static/altalune-logo.png" width="72" alt="Altalune logo">
+<img src="internal/web/static/othra-mark.svg" width="72" alt="Othra logo">
 
 # Othra
 

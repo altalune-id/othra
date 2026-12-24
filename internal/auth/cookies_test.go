@@ -162,3 +162,33 @@ func TestCookieSessions_RotateErrors(t *testing.T) {
 		})
 	}
 }
+
+// SECURITY: a request read before the visit ended must not bring it back.
+func TestCookieSessions_RotateNeverRevivesAnExitedVisit(t *testing.T) {
+	store := session.NewMemoryStore()
+	s := testSessions(store)
+	req, old := startedRequest(t, s)
+	p := session.Principal{UserID: uuid.New(), Source: session.SourceLocal}
+	visit := &session.Support{OrgID: uuid.New(), Mode: session.SupportRead, ExpiresAt: time.Now().Add(time.Hour)}
+	rotated := func() session.Principal {
+		stale := p
+		stale.Support = visit
+		rec := httptest.NewRecorder()
+		require.NoError(t, s.Rotate(t.Context(), rec, req, stale))
+		next := httptest.NewRequest(http.MethodGet, "/", nil)
+		next.AddCookie(rec.Result().Cookies()[0])
+		sid, ok := s.Read(next)
+		require.True(t, ok)
+		got, ok, err := store.Load(t.Context(), sid)
+		require.NoError(t, err)
+		require.True(t, ok)
+		return got
+	}
+	require.NoError(t, store.Save(t.Context(), old, p, time.Now().Add(time.Hour)))
+	assert.Nil(t, rotated().Support, "the visit ended after the request was read")
+
+	open := p
+	open.Support = visit
+	require.NoError(t, store.Save(t.Context(), old, open, time.Now().Add(time.Hour)))
+	assert.NotNil(t, rotated().Support, "an open visit carries over")
+}

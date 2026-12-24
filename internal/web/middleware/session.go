@@ -3,14 +3,16 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/session"
 )
 
-// Refresher rebuilds a stored Principal's authority.
+// Refresher rebuilds the authority of session sid's stored Principal.
 type Refresher interface {
-	Refresh(ctx context.Context, p session.Principal) (session.Principal, error)
+	RefreshSession(ctx context.Context, sid string, p session.Principal) (session.Principal, error)
 }
 
 // SessionConfig is what Session needs to turn a cookie into a Principal.
@@ -19,6 +21,8 @@ type SessionConfig struct {
 	Secret     []byte
 	Auth       Refresher
 	Unexpected apperror.UnexpectedFunc
+	// OwnPaths are the POSTs that change only the person's own session or terms; they stay writable in a support session.
+	OwnPaths []string
 }
 
 // Session puts the cookie's Principal (authority rebuilt) and session id on the request context; any failure leaves it anonymous.
@@ -39,19 +43,28 @@ func Session(cfg SessionConfig) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if p, err = cfg.Auth.Refresh(ctx, p); err != nil {
+			if p, err = cfg.Auth.RefreshSession(ctx, sid, p); err != nil {
 				cfg.report(ctx, "web: refresh session", err)
 				next.ServeHTTP(w, r)
 				return
+			}
+			if p.ReadOnly() && !cfg.own(r) {
+				ctx = db.WithReadOnly(ctx)
 			}
 			next.ServeHTTP(w, r.WithContext(session.SIDInto(session.PrincipalInto(ctx, p), sid)))
 		})
 	}
 }
 
+func (cfg SessionConfig) own(r *http.Request) bool {
+	return r.Method == http.MethodPost && slices.Contains(cfg.OwnPaths, r.URL.Path)
+}
+
 func (cfg SessionConfig) report(ctx context.Context, msg string, err error) {
-	if ae, ok := apperror.AsAppError(err); ok && apperror.KindOf(ae.Code()) == apperror.KindNotFound {
-		return
+	if ae, ok := apperror.AsAppError(err); ok {
+		if kind := apperror.KindOf(ae.Code()); kind == apperror.KindNotFound || kind == apperror.KindForbidden {
+			return
+		}
 	}
 	if cfg.Unexpected != nil {
 		_ = cfg.Unexpected(ctx, msg, err)

@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file org/v1/org.proto.
  */
 export const file_org_v1_org: GenFile = /*@__PURE__*/
-  fileDesc("ChBvcmcvdjEvb3JnLnByb3RvEgZvcmcudjEi0QEKA09yZxIKCgJpZBgBIAEoCRIMCgRzbHVnGAMgASgJEgwKBG5hbWUYBCABKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEcm9sZRgHIAEoCRITCgtwZXJtaXNzaW9ucxgIIAMoCRIOCgZzeXN0ZW0YCSABKAhKBAgCEANSCXB1YmxpY19pZCJHChBDcmVhdGVPcmdSZXF1ZXN0EhcKBHNsdWcYASABKAlCCbpIBnIEoOQyARIaCgRuYW1lGAIgASgJQgy6SAnIAQFyBJDkMgEiLQoRQ3JlYXRlT3JnUmVzcG9uc2USGAoDb3JnGAEgASgLMgsub3JnLnYxLk9yZyIpCg1HZXRPcmdSZXF1ZXN0EhgKAmlkGAEgASgJQgy6SAnIAQFyBIjkMgEiKgoOR2V0T3JnUmVzcG9uc2USGAoDb3JnGAEgASgLMgsub3JnLnYxLk9yZyIRCg9MaXN0T3Jnc1JlcXVlc3QiLQoQTGlzdE9yZ3NSZXNwb25zZRIZCgRvcmdzGAEgAygLMgsub3JnLnYxLk9yZyJkChBVcGRhdGVPcmdSZXF1ZXN0EhgKAmlkGAEgASgJQgy6SAnIAQFyBIjkMgESGgoEbmFtZRgCIAEoCUIMukgJyAEBcgSQ5DIBEhoKBHNsdWcYAyABKAlCDLpICcgBAXIEoOQyASItChFVcGRhdGVPcmdSZXNwb25zZRIYCgNvcmcYASABKAsyCy5vcmcudjEuT3JnMt0DCgpPcmdTZXJ2aWNlEpsBCglDcmVhdGVPcmcSGC5vcmcudjEuQ3JlYXRlT3JnUmVxdWVzdBoZLm9yZy52MS5DcmVhdGVPcmdSZXNwb25zZSJZyvMYVQoKb3JnX2NyZWF0ZRJAQ3JlYXRlIGFuIG9yZ2FuaXphdGlvbiwgbWludGluZyBhIHNsdWcgd2hlbiBvbmUgaXMgbm90IHN1cHBsaWVkLiABKgNhcHASawoGR2V0T3JnEhUub3JnLnYxLkdldE9yZ1JlcXVlc3QaFi5vcmcudjEuR2V0T3JnUmVzcG9uc2UiMsrzGC4KB29yZ19nZXQSGkdldCBhbiBvcmdhbml6YXRpb24gYnkgaWQuGgJpZCoDYXBwEoEBCghMaXN0T3JncxIXLm9yZy52MS5MaXN0T3Jnc1JlcXVlc3QaGC5vcmcudjEuTGlzdE9yZ3NSZXNwb25zZSJCyvMYPgoIb3JnX2xpc3QSLUxpc3Qgb3JnYW5pemF0aW9ucywgb3JkZXJlZCBieSBjcmVhdGlvbiB0aW1lLioDYXBwEkAKCVVwZGF0ZU9yZxIYLm9yZy52MS5VcGRhdGVPcmdSZXF1ZXN0Ghkub3JnLnYxLlVwZGF0ZU9yZ1Jlc3BvbnNlQoEBCgpjb20ub3JnLnYxQghPcmdQcm90b1ABWjBnaXRodWIuY29tL2FsdGFsdW5lLWlkL290aHJhL2dlbi9nby9vcmcvdjE7b3JndjGiAgNPWFiqAgZPcmcuVjHKAgZPcmdcVjHiAhJPcmdcVjFcR1BCTWV0YWRhdGHqAgdPcmc6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_mcp_v1_annotations, file_othra_v1_rules]);
+  fileDesc("ChBvcmcvdjEvb3JnLnByb3RvEgZvcmcudjEi0QEKA09yZxIKCgJpZBgBIAEoCRIMCgRzbHVnGAMgASgJEgwKBG5hbWUYBCABKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEcm9sZRgHIAEoCRITCgtwZXJtaXNzaW9ucxgIIAMoCRIOCgZzeXN0ZW0YCSABKAhKBAgCEANSCXB1YmxpY19pZCJHChBDcmVhdGVPcmdSZXF1ZXN0EhcKBHNsdWcYASABKAlCCbpIBnIEoOQyARIaCgRuYW1lGAIgASgJQgy6SAnIAQFyBJDkMgEiLQoRQ3JlYXRlT3JnUmVzcG9uc2USGAoDb3JnGAEgASgLMgsub3JnLnYxLk9yZyIpCg1HZXRPcmdSZXF1ZXN0EhgKAmlkGAEgASgJQgy6SAnIAQFyBIjkMgEiKgoOR2V0T3JnUmVzcG9uc2USGAoDb3JnGAEgASgLMgsub3JnLnYxLk9yZyIRCg9MaXN0T3Jnc1JlcXVlc3QiLQoQTGlzdE9yZ3NSZXNwb25zZRIZCgRvcmdzGAEgAygLMgsub3JnLnYxLk9yZyJkChBVcGRhdGVPcmdSZXF1ZXN0EhgKAmlkGAEgASgJQgy6SAnIAQFyBIjkMgESGgoEbmFtZRgCIAEoCUIMukgJyAEBcgSQ5DIBEhoKBHNsdWcYAyABKAlCDLpICcgBAXIEoOQyASItChFVcGRhdGVPcmdSZXNwb25zZRIYCgNvcmcYASABKAsyCy5vcmcudjEuT3JnIr8CCgpBdWRpdEV2ZW50EgoKAmlkGAEgASgJEi8KC29jY3VycmVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgphY3Rvcl9raW5kGAMgASgJEhAKCGFjdG9yX2lkGAQgASgJEhMKC2FjdG9yX2VtYWlsGAUgASgJEg4KBmFjdGlvbhgGIAEoCRITCgt0YXJnZXRfa2luZBgHIAEoCRIRCgl0YXJnZXRfaWQYCCABKAkSEgoKcHJvamVjdF9pZBgJIAEoCRIOCgZyZWFzb24YCiABKAkSLgoGZGV0YWlsGAsgAygLMh4ub3JnLnYxLkF1ZGl0RXZlbnQuRGV0YWlsRW50cnkaLQoLRGV0YWlsRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLKAQoWTGlzdE9yZ0FjdGl2aXR5UmVxdWVzdBIcCgZvcmdfaWQYASABKAlCDLpICcgBAXIEiOQyARIcCglwYWdlX3NpemUYAiABKAVCCbpIBhoEGGQoABJ0CgpwYWdlX3Rva2VuGAMgASgJQmC6SF26AVoKHGF1ZGl0LnBhZ2VfdG9rZW4ubWF4X2xlbi4yMDAaOnRoaXMuc2l6ZSgpIDw9IDIwMCA/ICcnIDogJ211c3QgYmUgYXQgbW9zdCAyMDAgY2hhcmFjdGVycyciVgoXTGlzdE9yZ0FjdGl2aXR5UmVzcG9uc2USIgoGZXZlbnRzGAEgAygLMhIub3JnLnYxLkF1ZGl0RXZlbnQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJMrEECgpPcmdTZXJ2aWNlEpsBCglDcmVhdGVPcmcSGC5vcmcudjEuQ3JlYXRlT3JnUmVxdWVzdBoZLm9yZy52MS5DcmVhdGVPcmdSZXNwb25zZSJZyvMYVQoKb3JnX2NyZWF0ZRJAQ3JlYXRlIGFuIG9yZ2FuaXphdGlvbiwgbWludGluZyBhIHNsdWcgd2hlbiBvbmUgaXMgbm90IHN1cHBsaWVkLiABKgNhcHASawoGR2V0T3JnEhUub3JnLnYxLkdldE9yZ1JlcXVlc3QaFi5vcmcudjEuR2V0T3JnUmVzcG9uc2UiMsrzGC4KB29yZ19nZXQSGkdldCBhbiBvcmdhbml6YXRpb24gYnkgaWQuGgJpZCoDYXBwEoEBCghMaXN0T3JncxIXLm9yZy52MS5MaXN0T3Jnc1JlcXVlc3QaGC5vcmcudjEuTGlzdE9yZ3NSZXNwb25zZSJCyvMYPgoIb3JnX2xpc3QSLUxpc3Qgb3JnYW5pemF0aW9ucywgb3JkZXJlZCBieSBjcmVhdGlvbiB0aW1lLioDYXBwEkAKCVVwZGF0ZU9yZxIYLm9yZy52MS5VcGRhdGVPcmdSZXF1ZXN0Ghkub3JnLnYxLlVwZGF0ZU9yZ1Jlc3BvbnNlElIKD0xpc3RPcmdBY3Rpdml0eRIeLm9yZy52MS5MaXN0T3JnQWN0aXZpdHlSZXF1ZXN0Gh8ub3JnLnYxLkxpc3RPcmdBY3Rpdml0eVJlc3BvbnNlQoEBCgpjb20ub3JnLnYxQghPcmdQcm90b1ABWjBnaXRodWIuY29tL2FsdGFsdW5lLWlkL290aHJhL2dlbi9nby9vcmcvdjE7b3JndjGiAgNPWFiqAgZPcmcuVjHKAgZPcmdcVjHiAhJPcmdcVjFcR1BCTWV0YWRhdGHqAgdPcmc6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_mcp_v1_annotations, file_othra_v1_rules]);
 
 /**
  * @generated from message org.v1.Org
@@ -223,6 +223,130 @@ export const UpdateOrgResponseSchema: GenMessage<UpdateOrgResponse> = /*@__PURE_
   messageDesc(file_org_v1_org, 8);
 
 /**
+ * AuditEvent is one recorded change: who acted, what they did and to what.
+ *
+ * @generated from message org.v1.AuditEvent
+ */
+export type AuditEvent = Message<"org.v1.AuditEvent"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp occurred_at = 2;
+   */
+  occurredAt?: Timestamp;
+
+  /**
+   * user, staff, api_key or system.
+   *
+   * @generated from field: string actor_kind = 3;
+   */
+  actorKind: string;
+
+  /**
+   * actor_id is the person's id, or the key's secret hint; empty for system.
+   *
+   * @generated from field: string actor_id = 4;
+   */
+  actorId: string;
+
+  /**
+   * @generated from field: string actor_email = 5;
+   */
+  actorEmail: string;
+
+  /**
+   * @generated from field: string action = 6;
+   */
+  action: string;
+
+  /**
+   * @generated from field: string target_kind = 7;
+   */
+  targetKind: string;
+
+  /**
+   * @generated from field: string target_id = 8;
+   */
+  targetId: string;
+
+  /**
+   * @generated from field: string project_id = 9;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string reason = 10;
+   */
+  reason: string;
+
+  /**
+   * @generated from field: map<string, string> detail = 11;
+   */
+  detail: { [key: string]: string };
+};
+
+/**
+ * Describes the message org.v1.AuditEvent.
+ * Use `create(AuditEventSchema)` to create a new message.
+ */
+export const AuditEventSchema: GenMessage<AuditEvent> = /*@__PURE__*/
+  messageDesc(file_org_v1_org, 9);
+
+/**
+ * @generated from message org.v1.ListOrgActivityRequest
+ */
+export type ListOrgActivityRequest = Message<"org.v1.ListOrgActivityRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: int32 page_size = 2;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 3;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message org.v1.ListOrgActivityRequest.
+ * Use `create(ListOrgActivityRequestSchema)` to create a new message.
+ */
+export const ListOrgActivityRequestSchema: GenMessage<ListOrgActivityRequest> = /*@__PURE__*/
+  messageDesc(file_org_v1_org, 10);
+
+/**
+ * @generated from message org.v1.ListOrgActivityResponse
+ */
+export type ListOrgActivityResponse = Message<"org.v1.ListOrgActivityResponse"> & {
+  /**
+   * @generated from field: repeated org.v1.AuditEvent events = 1;
+   */
+  events: AuditEvent[];
+
+  /**
+   * next_page_token is empty on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message org.v1.ListOrgActivityResponse.
+ * Use `create(ListOrgActivityResponseSchema)` to create a new message.
+ */
+export const ListOrgActivityResponseSchema: GenMessage<ListOrgActivityResponse> = /*@__PURE__*/
+  messageDesc(file_org_v1_org, 11);
+
+/**
  * OrgService manages organizations. Every id is a public id.
  *
  * @generated from service org.v1.OrgService
@@ -259,6 +383,14 @@ export const OrgService: GenService<{
     methodKind: "unary";
     input: typeof UpdateOrgRequestSchema;
     output: typeof UpdateOrgResponseSchema;
+  },
+  /**
+   * @generated from rpc org.v1.OrgService.ListOrgActivity
+   */
+  listOrgActivity: {
+    methodKind: "unary";
+    input: typeof ListOrgActivityRequestSchema;
+    output: typeof ListOrgActivityResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_org_v1_org, 0);

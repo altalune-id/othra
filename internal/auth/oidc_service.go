@@ -47,7 +47,7 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCSignIn) (session.Princip
 	}
 	p := principalOf(u, s.now())
 	p.Source, p.IDPIssuer, p.IDPSubject, p.IDToken = session.SourceOIDC, ConsoleIssuer, in.Subject, in.IDToken
-	return s.Refresh(ctx, p)
+	return s.signedIn(ctx, p)
 }
 
 // SECURITY: an email links only an unlinked account, once; a link is never re-pointed, so a console account can't be taken over.
@@ -72,12 +72,16 @@ func (s *Service) consoleUser(ctx context.Context, in OIDCSignIn) (*user.User, e
 	return nil, &IdentityConflictError{}
 }
 
+// SECURITY: a suspended account is refused before it is linked or takes a seat.
 // NOTE: the account linked to this sub, else the unlinked one with this email, now linked; nil when neither exists.
 func (s *Service) existing(ctx context.Context, in OIDCSignIn) (*user.User, error) {
 	ids := s.deps.Identities
 	u, err := ids.ByIDP(ctx, ConsoleIssuer, in.Subject)
 	switch {
 	case err == nil:
+		if u.Suspended() {
+			return nil, s.suspended()
+		}
 		return u, s.claim(ctx, in, u)
 	case !user.IsNotFoundError(err):
 		return nil, err
@@ -88,6 +92,8 @@ func (s *Service) existing(ctx context.Context, in OIDCSignIn) (*user.User, erro
 		return nil, nil
 	case err != nil:
 		return nil, err
+	case u.Suspended():
+		return nil, s.suspended()
 	}
 	linked, err := ids.LinkIDP(ctx, u.ID, ConsoleIssuer, in.Subject)
 	if err != nil {

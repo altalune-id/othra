@@ -12,6 +12,7 @@ import (
 
 	"github.com/altalune-id/othra/config"
 	"github.com/altalune-id/othra/internal/enduser"
+	"github.com/altalune-id/othra/internal/grant"
 	"github.com/altalune-id/othra/internal/install"
 	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/oauth/redirecturi"
@@ -103,20 +104,46 @@ func consoleProject(ctx context.Context, s *Services) (*org.Org, *project.Projec
 type systemSessions struct{ svcs *Services }
 
 func (s systemSessions) EndAll(ctx context.Context, subject string) error {
+	p, u, err := s.endUser(ctx, subject)
+	if err != nil || u == nil {
+		return err
+	}
+	_, err = s.svcs.EndUsers.EndOtherSessions(ctx, p, u.ID, "")
+	return err
+}
+
+func (s systemSessions) RevokeAll(ctx context.Context, subject string) error {
+	p, u, err := s.endUser(ctx, subject)
+	if err != nil || u == nil {
+		return err
+	}
+	if _, err := s.svcs.EndUsers.EndOtherSessions(ctx, p, u.ID, ""); err != nil {
+		return err
+	}
+	gp := grant.Project{OrgID: p.OrgID, ID: p.ID}
+	families, err := s.svcs.Grants.LiveFamilies(ctx, gp, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, f := range families {
+		if _, err := s.svcs.Grants.RevokeFamily(ctx, gp, f.PublicID, grant.ReasonRevoked); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s systemSessions) endUser(ctx context.Context, subject string) (enduser.Project, *enduser.EndUser, error) {
 	sys, p, err := consoleProject(ctx, s.svcs)
 	if err != nil || p == nil {
-		return err
+		return enduser.Project{}, nil, err
 	}
 	ep := enduser.Project{OrgID: sys.ID, ID: p.ID, PublicID: p.PublicID}
 	u, err := s.svcs.EndUsers.ByPublicID(ctx, ep, subject)
 	if enduser.IsEndUserNotFoundError(err) {
-		return nil
+		return ep, nil, nil
 	}
-	if err != nil {
-		return err
-	}
-	_, err = s.svcs.EndUsers.EndOtherSessions(ctx, ep, u.ID, "")
-	return err
+	return ep, u, err
 }
 
 // SECURITY: every boot puts the console client's URIs back to the ones derived from http.baseURL, so a URL change never locks admins out.

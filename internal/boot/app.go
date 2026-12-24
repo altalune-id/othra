@@ -7,9 +7,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/config"
+	"github.com/altalune-id/othra/internal/admin"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/enduser"
 	"github.com/altalune-id/othra/internal/kernel"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/org/member"
 	"github.com/altalune-id/othra/internal/user"
 	rootmcp "github.com/altalune-id/othra/mcp"
@@ -97,6 +99,21 @@ func linkTarget(ctx context.Context, users accountsByEmail, seats ownerSeats, sy
 // AddMember makes the existing user with email a member of the org orgPublicID, acting as the operator.
 func (a *App) AddMember(ctx context.Context, email, orgPublicID string, role member.Role) (*member.Member, error) {
 	return a.Services.Members.AddByEmail(ctx, member.Requester{Operator: true}, email, orgPublicID, role)
+}
+
+// ListLimits lists a plan's limits and every override, as the system actor.
+func (a *App) ListLimits(ctx context.Context, plan string) (admin.LimitList, error) {
+	return a.Services.Admin.ListLimits(ctx, plan)
+}
+
+// SetLimit sets a limit for a plan or one subject, as the system actor.
+func (a *App) SetLimit(ctx context.Context, t admin.Target, key string, value int64) (limits.Def, int64, error) {
+	return a.Services.Admin.SetLimit(ctx, t, key, value)
+}
+
+// UnsetLimit removes a plan's or one subject's limit, as the system actor.
+func (a *App) UnsetLimit(ctx context.Context, t admin.Target, key string) (limits.Def, int64, error) {
+	return a.Services.Admin.UnsetLimit(ctx, t, key)
 }
 
 // Close drains telemetry then closes the kernel's resources.

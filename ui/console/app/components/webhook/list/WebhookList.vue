@@ -12,6 +12,7 @@ import SecretField from '#base/components/ui/SecretField.vue';
 import StatusLabel from '#base/components/ui/StatusLabel.vue';
 import { useErrorMessage } from '#base/composables/useErrorMessage';
 import { webhookEvents } from '~/components/webhook/events';
+import { useCan } from '~/composables/useCan';
 import { toWebhook, useWebhooksStore } from '~/stores/webhooks';
 
 const { orgId, projectId } = defineProps<{ orgId: string, projectId: string }>();
@@ -20,6 +21,7 @@ const route = useRoute();
 const { t } = useI18n();
 const errorMessage = useErrorMessage();
 const webhooks = useWebhooksStore();
+const canWrite = useCan('webhook:write');
 const { $webhookClient: client } = useNuxtApp();
 
 void webhooks.ensureLoaded(orgId, projectId);
@@ -146,30 +148,32 @@ function closeRotate() {
               {{ t('webhooks.logs') }}
             </NuxtLink>
           </li>
-          <li>
-            <button type="button" @click="ping(row)">
-              <Icon name="lucide:send" size="16" class="shrink-0" aria-hidden="true" />
-              {{ t('webhooks.ping') }}
-            </button>
-          </li>
-          <li>
-            <button type="button" @click="toggle(row)">
-              <Icon :name="row.active ? 'lucide:pause' : 'lucide:play'" size="16" class="shrink-0" aria-hidden="true" />
-              {{ row.active ? t('webhooks.deactivate') : t('webhooks.activate') }}
-            </button>
-          </li>
-          <li>
-            <button type="button" @click="rotate(row)">
-              <Icon name="lucide:key-round" size="16" class="shrink-0" aria-hidden="true" />
-              {{ t('webhooks.rotate') }}
-            </button>
-          </li>
-          <li>
-            <button type="button" @click="askDelete(row)">
-              <Icon name="lucide:trash-2" size="16" class="shrink-0 text-error" aria-hidden="true" />
-              {{ t('common.delete') }}
-            </button>
-          </li>
+          <template v-if="canWrite">
+            <li>
+              <button type="button" @click="ping(row)">
+                <Icon name="lucide:send" size="16" class="shrink-0" aria-hidden="true" />
+                {{ t('webhooks.ping') }}
+              </button>
+            </li>
+            <li>
+              <button type="button" @click="toggle(row)">
+                <Icon :name="row.active ? 'lucide:pause' : 'lucide:play'" size="16" class="shrink-0" aria-hidden="true" />
+                {{ row.active ? t('webhooks.deactivate') : t('webhooks.activate') }}
+              </button>
+            </li>
+            <li>
+              <button type="button" @click="rotate(row)">
+                <Icon name="lucide:key-round" size="16" class="shrink-0" aria-hidden="true" />
+                {{ t('webhooks.rotate') }}
+              </button>
+            </li>
+            <li>
+              <button type="button" @click="askDelete(row)">
+                <Icon name="lucide:trash-2" size="16" class="shrink-0 text-error" aria-hidden="true" />
+                {{ t('common.delete') }}
+              </button>
+            </li>
+          </template>
         </ul>
       </AppDropdown>
     </template>

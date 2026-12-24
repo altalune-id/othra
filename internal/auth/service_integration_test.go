@@ -30,7 +30,7 @@ func TestLoginLocal_AgainstPostgres(t *testing.T) {
 	members := member.NewService(member.NewStore(pool, schemaName, ""), db.NewTransactor(pool), unexpected)
 	orgs := org.NewService(orgStore, db.NewTransactor(pool), fakes.NoMemberRoles{}, nil, unexpected)
 	projects := project.NewService(project.NewStore(pool, schemaName, ""), fakes.Transactor{}, fakes.NoMemberships{}, nil, "", unexpected).WithOrgSlugs(fakes.OrgSlugs(""))
-	svc := auth.NewService(auth.Deps{Users: users, Members: members, Orgs: orgs, Projects: projects, Sessions: session.NewMemoryStore()})
+	svc := auth.NewService(auth.Deps{Users: users, Members: members, Orgs: orgs, Projects: projects, Sessions: session.NewMemoryStore()}).WithStaff(true)
 
 	owner, err := users.Create(ctx, user.CreateRequest{Email: "Owner@Example.com", Name: "Owner", Password: "blue-river-stone-42"})
 	require.NoError(t, err)
@@ -44,7 +44,8 @@ func TestLoginLocal_AgainstPostgres(t *testing.T) {
 
 	p, err := svc.LoginLocal(ctx, auth.Credentials{Email: "owner@example.com", Password: "blue-river-stone-42"})
 	require.NoError(t, err)
-	assert.True(t, p.Operator)
+	assert.True(t, p.Staff)
+	assert.False(t, p.Operator, "a person is never an operator")
 	assert.Equal(t, []string{"*"}, p.Scopes)
 	assert.Equal(t, sys.ID, p.ActiveOrgID)
 	assert.Equal(t, defaultPrj.ID, p.ActiveProjectID)

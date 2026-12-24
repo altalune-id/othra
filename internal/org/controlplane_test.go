@@ -15,6 +15,7 @@ import (
 	"github.com/altalune-id/othra/apperror"
 	orgv1 "github.com/altalune-id/othra/gen/go/org/v1"
 	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
+	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/testutil/fakes"
@@ -114,7 +115,7 @@ func TestOrgService_DomainRefusesWithoutTheRules(t *testing.T) {
 	}
 }
 
-// SECURITY: a person's new org is created by them, so the after-create hook makes them its owner; an operator's or API key's is not.
+// SECURITY: a person's new org is created by them, so the after-create hook makes them its owner; an operator's is not.
 func TestOrgService_CreateOrgRecordsThePerson(t *testing.T) {
 	ada := uuid.New()
 	for name, tc := range map[string]struct {
@@ -123,7 +124,6 @@ func TestOrgService_CreateOrgRecordsThePerson(t *testing.T) {
 	}{
 		"person":   {session.Principal{Source: session.SourceOIDC, UserID: ada}, uuid.NullUUID{UUID: ada, Valid: true}},
 		"operator": {session.Principal{Source: session.SourceLocal, UserID: ada, Operator: true}, uuid.NullUUID{}},
-		"api key":  {session.Principal{Source: session.SourceAPIKey, KeyID: uuid.New()}, uuid.NullUUID{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := &fakes.OrgStore{}
@@ -132,6 +132,29 @@ func TestOrgService_CreateOrgRecordsThePerson(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, store.Saved)
 			assert.Equal(t, tc.want, store.Saved.CreatedBy)
+		})
+	}
+}
+
+// SECURITY: an API key is no person: its org would have no owner and count against no one's limit.
+func TestOrgService_CreateOrg_RefusesAPIKeysWhereCreationIsOn(t *testing.T) {
+	keys := map[string]session.Principal{
+		"org key":      {Source: session.SourceAPIKey, Scopes: []string{"org:write"}},
+		"personal key": {Source: session.SourceAPIKey, UserID: uuid.New(), Scopes: []string{"org:write"}},
+	}
+	for name, p := range keys {
+		t.Run(name, func(t *testing.T) {
+			store := &fakes.OrgStore{}
+			svc := org.NewService(store, fakes.Transactor{}, fakes.NoMemberRoles{}, nil, nil)
+			req := connect.NewRequest(&orgv1.CreateOrgRequest{Name: "Acme"})
+			ctx := session.PrincipalInto(t.Context(), p)
+
+			_, err := org.NewControlPlane(svc).CreateOrg(ctx, req)
+			assert.True(t, authz.IsForbiddenError(err), "%v", err)
+			assert.Nil(t, store.Saved)
+
+			_, err = org.NewControlPlane(svc.WithCreation(false)).CreateOrg(ctx, req)
+			assert.True(t, org.IsCreationDisabledError(err), "%v", err)
 		})
 	}
 }

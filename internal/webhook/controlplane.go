@@ -12,7 +12,6 @@ import (
 	webhookv1connect "github.com/altalune-id/othra/gen/go/webhook/v1/webhookv1connect"
 	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/events"
-	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/scope"
 )
@@ -293,7 +292,7 @@ func requireOrgEventsReach(ctx context.Context, types []events.Type) error {
 
 func seesOrgEvents(ctx context.Context) bool {
 	tc, err := tenant.From(ctx)
-	return err == nil && authz.ReachWholeOrg(ctx, tc.OrgID) && authz.Allowed(session.PrincipalFrom(ctx), scope.MemberRead)
+	return err == nil && authz.ReachWholeOrg(ctx, tc.OrgID) && authz.Allowed(ctx, scope.MemberRead)
 }
 
 func toEventTypes(names []string) []events.Type {

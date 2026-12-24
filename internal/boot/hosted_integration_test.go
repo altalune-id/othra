@@ -32,7 +32,7 @@ func TestHostedPages_IgnoreTheAdminSessionAndWelcomeGate(t *testing.T) {
 	rp := buildConsoleRP(cfg, svcs, inProcess)
 	public, hosted := buildIssuerRoutes(cfg, svcs, inProcess, testLogger(), nil)
 	h := buildHTTPHandler(httpSurfaces{
-		routes: buildRoutes(cfg, svcs, rp, nil, nil), public: public, hosted: hosted, session: buildSessionMiddleware(svcs, nil),
+		routes: buildRoutes(cfg, svcs, rp, nil, nil), public: public, hosted: hosted, session: buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil),
 		requireAcceptance: true, termsUpdated: svcs.Legal.TermsUpdatedAt(),
 	})
 

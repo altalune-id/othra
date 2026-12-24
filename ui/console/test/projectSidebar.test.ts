@@ -25,7 +25,7 @@ const links = (w: ReturnType<typeof mount>) => w.findAllComponents(RouterLinkStu
 describe('project sidebar', () => {
   it('groups every project page under one sidebar with real links, keeping the existing routes', () => {
     setRoute({ path: '/o/acme/projects/web/settings/keys', params: { org: 'acme', project: 'web' } });
-    useAuthStore().me = { permissions: ['end_user:read'] } as never;
+    useAuthStore().me = { permissions: ['end_user:read', 'apikey:read', 'webhook:read'] } as never;
     const w = mount(ProjectSidebar, { global: { stubs } });
     expect(sections(w)).toEqual(['nav.group_applications', 'nav.group_people', 'nav.group_signin', 'nav.group_security', 'nav.group_developers']);
     const base = '/o/acme/projects/web';
@@ -61,7 +61,7 @@ describe('org sidebar', () => {
   it('shows the org pages as one flat group in the design order under a full-width switcher', () => {
     setRoute({ path: '/o/acme/settings/members', params: { org: 'acme' } });
     const w = mount(AppSidebar, { global: { stubs } });
-    expect(links(w).map(([, href]) => href)).toEqual(['/o/acme', '/o/acme/projects', '/o/acme/settings/members', '/o/acme/settings/api-keys', '/o/acme/settings']);
+    expect(links(w).map(([, href]) => href)).toEqual(['/o/acme', '/o/acme/projects', '/o/acme/settings/members', '/o/acme/settings/api-keys', '/o/acme/settings/roles', '/o/acme/settings/activity', '/o/acme/settings']);
     expect(sections(w)).toEqual([]);
     expect(w.get('[aria-current="page"]').text()).toBe('members.title');
     expect(w.find('[data-testid="org-role"]').exists()).toBe(false);

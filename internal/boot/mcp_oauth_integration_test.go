@@ -105,27 +105,29 @@ func TestMCPOAuth_UnknownSubjectIs401(t *testing.T) {
 	f := newMCPOAuthFixture(t)
 	status, _, body := f.mcpCall(t, f.token("sub-stranger", mcpOAuthAudience, "member:read"), toolCall("auth_whoami", map[string]any{}))
 	assert.Equal(t, http.StatusUnauthorized, status, string(body))
-	_, err := f.svcs.Users.ByIDP(t.Context(), f.idp.Issuer(), "sub-stranger")
+	_, err := f.svcs.Users.ByIDP(t.Context(), auth.ConsoleIssuer, "sub-stranger")
 	assert.True(t, user.IsNotFoundError(err), "no account was linked: %v", err)
 }
 
-// SECURITY: someone in two orgs is left untenanted; the token never acts in a guessed org.
-func TestMCPOAuth_PersonInTwoOrgsIsUntenanted(t *testing.T) {
+// SECURITY: someone in two orgs works in each with the grant held there; whoami names the first org as the default.
+func TestMCPOAuth_PersonInTwoOrgsWorksInEach(t *testing.T) {
 	f := newMCPOAuthFixture(t)
 	acme, beta := f.newOrg(t, "acme-org"), f.newOrg(t, "beta-org")
-	f.linkedPerson(t, "sub-ada", map[*org.Org]member.Role{acme: member.RoleOwner, beta: member.RoleOwner})
+	ada := f.linkedPerson(t, "sub-ada", map[*org.Org]member.Role{acme: member.RoleOwner})
+	_, err := f.svcs.Members.Add(t.Context(), beta.ID, ada.ID, member.RoleOwner)
+	require.NoError(t, err)
 	tok := f.token("sub-ada", mcpOAuthAudience, "member:read", "org:read")
 
 	status, _, body := f.mcpCall(t, tok, toolCall("auth_whoami", map[string]any{}))
 	require.Equal(t, http.StatusOK, status, string(body))
-	assert.NotContains(t, string(body), acme.PublicID)
+	assert.Contains(t, string(body), acme.PublicID)
 	assert.NotContains(t, string(body), beta.PublicID)
 
 	for _, o := range []*org.Org{acme, beta} {
 		status, _, body := f.mcpCall(t, tok, toolCall("member_list", map[string]any{"orgId": o.PublicID}))
 		require.Equal(t, http.StatusOK, status, string(body))
-		assert.Contains(t, string(body), `"isError":true`, "%s: %s", o.Slug, body)
-		assert.NotContains(t, string(body), "sub-ada@example.com")
+		assert.NotContains(t, string(body), `"isError":true`, "%s: %s", o.Slug, body)
+		assert.Contains(t, string(body), "sub-ada@example.com", o.Slug)
 	}
 }
 

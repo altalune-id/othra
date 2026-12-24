@@ -16,6 +16,15 @@ type OrgStore struct {
 	ForUser map[uuid.UUID][]*org.Org
 	SaveFn  func(*org.Org) error
 	Saved   *org.Org
+	Created map[uuid.UUID]int64
+}
+
+// CountCreatedBy implements org.Store.
+func (f *OrgStore) CountCreatedBy(_ context.Context, userID uuid.UUID) (int64, error) {
+	if f.Err != nil {
+		return 0, f.Err
+	}
+	return f.Created[userID], nil
 }
 
 var _ org.Store = (*OrgStore)(nil)

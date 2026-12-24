@@ -10,6 +10,7 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/kernel/db"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/storage"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	slugpkg "github.com/altalune-id/othra/slug"
@@ -24,6 +25,7 @@ type Service struct {
 	files       FileStorage
 	tx          db.Transactor
 	members     Members
+	limits      Limits
 	afterCreate func(ctx context.Context, p *Project) error
 	onIssuer    func(projectID uuid.UUID)
 	methods     SignInMethods
@@ -74,6 +76,12 @@ func (s *Service) WithOrgSlugs(o OrgSlugs) *Service {
 // IssuerURL is the exact issuer of the project with handle.
 func (s *Service) IssuerURL(handle string) string {
 	return IssuerURL(s.issuerBase, handle)
+}
+
+// WithLimits makes Create check the org.projects limit.
+func (s *Service) WithLimits(l Limits) *Service {
+	s.limits = l
+	return s
 }
 
 // CreateRequest is the input to Create.
@@ -133,8 +141,26 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*Project, erro
 	return nil, s.errOrReport(ctx, "project: create", last)
 }
 
+func (s *Service) checkProjects(ctx context.Context, p *Project) error {
+	if s.limits == nil || p.IsSystem() {
+		return nil
+	}
+	sub := limits.Subject{Kind: limits.SubjectOrg, ID: p.OrgID}
+	if err := s.limits.Lock(ctx, sub); err != nil {
+		return err
+	}
+	n, err := s.store.Count(ctx, p.OrgID)
+	if err != nil {
+		return err
+	}
+	return s.limits.Check(ctx, limits.OrgProjects, sub, n)
+}
+
 func (s *Service) save(ctx context.Context, p *Project) (hookErr, err error) {
 	run := func(ctx context.Context) error {
+		if err := s.checkProjects(ctx, p); err != nil {
+			return err
+		}
 		if err := s.store.Save(ctx, p); err != nil {
 			return err
 		}
@@ -199,16 +225,20 @@ func (s *Service) IsSystem(ctx context.Context, id uuid.UUID) (bool, error) {
 	return p.IsSystem(), nil
 }
 
-// ByPublicID loads a project by its public id.
+// ByPublicID loads a project of any org by its public id; the caller checks reach.
 func (s *Service) ByPublicID(ctx context.Context, publicID string) (*Project, error) {
-	p, err := s.store.ByPublicID(ctx, publicID)
+	r, err := s.RefByPublicID(ctx, publicID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.store.ByID(tenant.WithOrg(ctx, r.OrgID), r.ID)
 	if err != nil {
 		return nil, s.errOrReport(ctx, "project: by public id", err)
 	}
 	return p, nil
 }
 
-// RefByPublicID loads a project's ids and slugs, with its org's slug, in one read.
+// RefByPublicID names a project of any org by its ids and slugs, in one read; the caller checks reach.
 func (s *Service) RefByPublicID(ctx context.Context, publicID string) (*Ref, error) {
 	r, err := s.store.RefByPublicID(ctx, publicID)
 	if err != nil {
@@ -583,7 +613,7 @@ func (s *Service) reload(ctx context.Context, op string, id uuid.UUID) (*Project
 }
 
 func (s *Service) errOrReport(ctx context.Context, message string, err error) error {
-	if IsExpectedError(err) || storage.IsExpectedError(err) {
+	if IsExpectedError(err) || storage.IsExpectedError(err) || limits.IsReachedError(err) {
 		return err
 	}
 	return s.unexpected(ctx, message, err)

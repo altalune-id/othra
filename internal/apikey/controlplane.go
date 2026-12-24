@@ -81,7 +81,7 @@ func (s *APIKeyService) CreateAPIKey(
 	switch {
 	case kind == KindPersonal && !p.IsPerson():
 		return nil, &authn.UnauthorizedError{}
-	case kind != KindPersonal && !manages(p):
+	case kind != KindPersonal && !manages(ctx):
 		return nil, &authz.ForbiddenError{Permission: scope.ApikeyWrite}
 	}
 	var createdBy uuid.UUID
@@ -165,7 +165,7 @@ func (s *APIKeyService) RevokeAPIKey(
 	if err != nil {
 		return nil, err
 	}
-	manage := manages(p)
+	manage := manages(ctx)
 	if !manage && !p.IsPerson() {
 		return nil, &authz.ForbiddenError{Permission: scope.ApikeyWrite}
 	}
@@ -176,8 +176,8 @@ func (s *APIKeyService) RevokeAPIKey(
 }
 
 // SECURITY: a member manages only their own personal keys; other keys need apikey:write. No Principal (pre-lockdown) manages all.
-func manages(p session.Principal) bool {
-	return p.Source == "" || authz.Allowed(p, scope.ApikeyWrite)
+func manages(ctx context.Context) bool {
+	return session.PrincipalFrom(ctx).Source == "" || authz.Allowed(ctx, scope.ApikeyWrite)
 }
 
 // SECURITY: a person handles their own personal keys in any org they belong to, checked on every call; any other org is not found.

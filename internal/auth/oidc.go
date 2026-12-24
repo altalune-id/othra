@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	"github.com/altalune-id/othra/internal/auth/views"
+	"github.com/altalune-id/othra/internal/kernel/authn"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/user"
 	"github.com/altalune-id/othra/internal/web/layout"
@@ -181,16 +182,16 @@ func (h *Web) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, to, http.StatusSeeOther) //nolint:gosec // G710: ResolveReturnTo sanitizes.
 }
 
-// NOTE: only a hint for the IdP, which still authenticates the person, so the cookie is not signed; a malformed one is ignored.
+// SECURITY: signed, because the sign-in page tells this browser whether that account is suspended.
 func (h *Web) lastUser(r *http.Request) string {
 	if h.console == nil || !h.console.RememberLastUser {
 		return ""
 	}
-	c, err := r.Cookie(lastUserCookieName)
-	if err != nil {
+	value, ok := h.lastUserCookie(r, time.Now()).Get(r)
+	if !ok {
 		return ""
 	}
-	email, err := user.NormalizeEmail(c.Value)
+	email, err := user.NormalizeEmail(value)
 	if err != nil {
 		return ""
 	}
@@ -202,17 +203,18 @@ func (h *Web) setLastUser(w http.ResponseWriter, r *http.Request, email string) 
 	if err != nil || !h.console.RememberLastUser {
 		return
 	}
-	http.SetCookie(w, h.lastUserCookie(r, email, int(lastUserTTL.Seconds())))
+	now := time.Now()
+	h.lastUserCookie(r, now).Set(w, email, now.Add(lastUserTTL))
 }
 
 func (h *Web) clearLastUser(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, h.lastUserCookie(r, "", -1))
+	h.lastUserCookie(r, time.Now()).Clear(w)
 }
 
-func (h *Web) lastUserCookie(r *http.Request, value string, maxAge int) *http.Cookie {
-	return &http.Cookie{ //nolint:gosec // G124: HttpOnly and Lax are set; Secure follows http.cookieSecure or the request's TLS.
-		Name: lastUserCookieName, Value: value, Path: cmp.Or(h.sessions.Cookie.Path, "/"), MaxAge: maxAge,
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: h.sessions.Cookie.Secure || r.TLS != nil,
+func (h *Web) lastUserCookie(r *http.Request, now time.Time) session.SignedCookie {
+	return session.SignedCookie{
+		Name: lastUserCookieName, Path: h.sessions.Cookie.Path, Secret: h.sessions.Secret,
+		Secure: h.sessions.Cookie.Secure || r.TLS != nil, Now: func() time.Time { return now },
 	}
 }
 
@@ -290,6 +292,9 @@ func (h *Web) signInFailed(w http.ResponseWriter, r *http.Request, err error, em
 	status := http.StatusBadRequest
 	if IsNoConsoleAccountError(err) {
 		status = http.StatusForbidden
+	}
+	if limits.IsReachedError(err) || authn.IsSuspendedError(err) {
+		status, v.Message = http.StatusForbidden, ae.Message()
 	}
 	if IsNoConsoleAccountError(err) || IsIdentityConflictError(err) {
 		v.AnotherURL = h.switchAccountURL(returnTo)

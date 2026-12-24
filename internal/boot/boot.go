@@ -187,7 +187,7 @@ func Boot(ctx context.Context, cfg config.Config, log *slog.Logger, opts ...Opti
 			images:     hostedImageBases(cfg.Storage),
 
 			installRequired: svcs.InstallRequired,
-			session:         buildSessionMiddleware(svcs, k.Reporter.Unexpected),
+			session:         buildSessionMiddleware(cfg.HTTP.BasePath, svcs, k.Reporter.Unexpected),
 			consoleGate:     buildConsoleGate(cfg, svcs),
 
 			requireAcceptance: cfg.Compliance.RequireAcceptance && svcs.Caps.LocalLogin,

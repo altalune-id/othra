@@ -8,14 +8,15 @@ import (
 )
 
 type postgresStore struct {
-	pool          db.Pool
-	projects      *entity.Projects
-	orgs          *entity.Orgs
-	logoKeyExpr   postgres.Expression
-	handleIndex   string
-	resolveIssuer string
-	handleExists  string
-	setLogoFile   string
+	pool            db.Pool
+	projects        *entity.Projects
+	orgs            *entity.Orgs
+	logoKeyExpr     postgres.Expression
+	handleIndex     string
+	resolveIssuer   string
+	resolvePublicID string
+	handleExists    string
+	setLogoFile     string
 }
 
 // NewStore builds the Postgres store over pool.
@@ -38,6 +39,8 @@ func NewStore(pool db.Pool, schema, tablePrefix string) *postgresStore {
 			`i.logo_object_key AS "issuers.logo_object_key", i.terms_url AS "issuers.terms_url", i.privacy_url AS "issuers.privacy_url", ` +
 			`i.terms_version AS "issuers.terms_version", i.terms_published_at AS "issuers.terms_published_at", ` +
 			`i.signin_email_link AS "issuers.signin_email_link" FROM ` + fn + "resolve_project_by_issuer_handle(#handle) i",
+		resolvePublicID: `SELECT r.id AS "projects.id", r.org_id AS "projects.org_id", r.slug AS "projects.slug", ` +
+			`r.org_slug AS "orgs.slug" FROM ` + fn + "resolve_project_by_public_id(#publicID) r",
 		handleExists: `SELECT ` + fn + `issuer_handle_exists(#handle) AS "handles.exists"`,
 		// NOTE: RawStatement because go-jet has no UPDATE … FROM; the locked subselect returns the logo being replaced.
 		setLogoFile: `UPDATE ` + fn + `projects p SET logo_file_id = #file, updated_at = #now ` +

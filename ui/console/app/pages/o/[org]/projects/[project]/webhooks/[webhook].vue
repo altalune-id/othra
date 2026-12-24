@@ -14,6 +14,8 @@ import SavedNote from '#base/components/ui/SavedNote.vue';
 import StatusLabel from '#base/components/ui/StatusLabel.vue';
 import { useDates } from '#base/composables/useDates';
 import { useErrorMessage } from '#base/composables/useErrorMessage';
+import ProjectReadOnlyNote from '~/components/project/ProjectReadOnlyNote.vue';
+import { useCan } from '~/composables/useCan';
 import { useOrgsStore } from '~/stores/orgs';
 import { useProjectsStore } from '~/stores/projects';
 
@@ -44,6 +46,7 @@ const { moment } = useDates('—');
 const statusKeys: Record<string, string> = { pending: 'webhooks.status_pending', delivered: 'webhooks.status_delivered', failed: 'webhooks.status_failed' };
 const orgs = useOrgsStore();
 const projects = useProjectsStore();
+const canWrite = useCan('webhook:write');
 const { $webhookClient: client } = useNuxtApp();
 
 const org = computed(() => orgs.bySlug(route.params.org as string));
@@ -205,7 +208,7 @@ useHead({ title: () => `${project.value?.name ?? t('project.title')} · ${t('web
   <div class="flex flex-col gap-4">
     <PageHeader :title="t('webhooks.deliveries')">
       <template #actions>
-        <AppButton variant="ghost" size="sm" :busy="retrying" @click="retryFailed">
+        <AppButton v-if="canWrite" variant="ghost" size="sm" :busy="retrying" @click="retryFailed">
           <Icon v-if="!retrying" name="lucide:rotate-cw" size="16" class="shrink-0" aria-hidden="true" />
           {{ t('webhooks.retry_failed') }}
         </AppButton>
@@ -216,6 +219,7 @@ useHead({ title: () => `${project.value?.name ?? t('project.title')} · ${t('web
       </template>
     </PageHeader>
 
+    <ProjectReadOnlyNote v-if="!canWrite" />
     <ErrorText :error="retryError" />
     <SavedNote v-if="requeued" :label="requeued" />
 
@@ -280,7 +284,7 @@ useHead({ title: () => `${project.value?.name ?? t('project.title')} · ${t('web
       </div>
       <template #footer>
         <ErrorText :error="retryOneError" class="mr-auto" />
-        <AppButton v-if="selected?.status === 'failed'" size="sm" :busy="retrying" @click="retryOne">
+        <AppButton v-if="canWrite && selected?.status === 'failed'" size="sm" :busy="retrying" @click="retryOne">
           {{ t('webhooks.retry') }}
         </AppButton>
         <AppButton variant="ghost" size="sm" @click="closeAttempts()">

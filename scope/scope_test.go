@@ -37,7 +37,7 @@ func TestCatalog_Holders(t *testing.T) {
 		switch s.Name {
 		case MemberWrite:
 			assert.Equal(t, HolderPerson, s.Holder, s.Name)
-		case ApikeyWrite:
+		case ApikeyWrite, RoleWrite:
 			assert.Equal(t, HolderConsole, s.Holder, s.Name)
 		default:
 			assert.Equal(t, HolderAny, s.Holder, s.Name)
@@ -107,4 +107,11 @@ func TestCovers(t *testing.T) {
 	assert.False(t, Covers(nil, []string{MemberRead}))
 	assert.True(t, Covers([]string{WebhookRead, WebhookWrite}, []string{"webhook:*"}), "a wildcard is the catalog permissions it names")
 	assert.False(t, Covers([]string{WebhookRead}, []string{"webhook:*"}))
+}
+
+func TestMissing_NamesTheFirstUncoveredPermission(t *testing.T) {
+	assert.Equal(t, OrgRead, Missing([]string{"webhook:*"}, []string{"*"}))
+	assert.Equal(t, WebhookWrite, Missing([]string{WebhookRead}, []string{"webhook:*"}))
+	assert.Empty(t, Missing([]string{"*"}, []string{OrgWrite}))
+	assert.Empty(t, Missing([]string{WebhookRead}, nil))
 }

@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	accountv1 "github.com/altalune-id/othra/gen/go/account/v1"
+	adminv1 "github.com/altalune-id/othra/gen/go/admin/v1"
 	apikeyv1 "github.com/altalune-id/othra/gen/go/apikey/v1"
 	authv1 "github.com/altalune-id/othra/gen/go/auth/v1"
 	clientv1 "github.com/altalune-id/othra/gen/go/client/v1"
@@ -18,6 +19,7 @@ import (
 	orgv1 "github.com/altalune-id/othra/gen/go/org/v1"
 	projectv1 "github.com/altalune-id/othra/gen/go/project/v1"
 	resourceserverv1 "github.com/altalune-id/othra/gen/go/resourceserver/v1"
+	rolev1 "github.com/altalune-id/othra/gen/go/role/v1"
 	upstreamv1 "github.com/altalune-id/othra/gen/go/upstream/v1"
 	webhookv1 "github.com/altalune-id/othra/gen/go/webhook/v1"
 	"github.com/altalune-id/othra/internal/kernel/authz"
@@ -26,6 +28,7 @@ import (
 
 func allProcedures() []string {
 	return procedures(
+		adminv1.File_admin_v1_admin_proto,
 		apikeyv1.File_apikey_v1_apikey_proto,
 		authv1.File_auth_v1_auth_proto,
 		clientv1.File_client_v1_client_proto,
@@ -33,6 +36,7 @@ func allProcedures() []string {
 		invitev1.File_invite_v1_invite_proto,
 		keysv1.File_keys_v1_keys_proto,
 		memberv1.File_member_v1_member_proto,
+		rolev1.File_role_v1_role_proto,
 		orgv1.File_org_v1_org_proto,
 		projectv1.File_project_v1_project_proto,
 		upstreamv1.File_upstream_v1_upstream_proto,
@@ -57,14 +61,14 @@ func procedures(files ...protoreflect.FileDescriptor) []string {
 
 func TestEveryRPCHasAPermission(t *testing.T) {
 	procs := allProcedures()
-	require.Len(t, procs, 86,
-		"Org 4, Project 14, APIKey 3, Webhook 11, Auth 6, Member 4, Invite 7, SigningKey 2, Client 8, ResourceServer 16, Upstream 6, EndUser 5")
+	require.Len(t, procs, 103,
+		"Org 5, Project 14, APIKey 3, Webhook 11, Auth 6, Member 4, Role 4, Invite 7, SigningKey 2, Client 8, ResourceServer 16, Upstream 6, EndUser 5, Admin 12")
 	table := Table()
 	for _, proc := range procs {
 		perms := table[proc]
 		assert.NotEmpty(t, perms, "%s has no permission", proc)
 		for _, perm := range perms {
-			if perm == authz.AnyAuthenticated || perm == authz.PersonOnly {
+			if perm == authz.AnyAuthenticated || perm == authz.PersonOnly || perm == authz.StaffOnly {
 				assert.Len(t, perms, 1, "%s: %s is only ever the single entry", proc, perm)
 				continue
 			}
@@ -151,6 +155,11 @@ func TestPermissionTable_Spec15(t *testing.T) {
 		"/invite.v1.InviteService/DraftInvite":                                "member:write",
 		"/invite.v1.InviteService/ConfirmDraftInvite":                         "member:write",
 		"/invite.v1.InviteService/DiscardDraftInvite":                         "member:write",
+		"/org.v1.OrgService/ListOrgActivity":                                  "member:write",
+		"/role.v1.RoleService/ListRoles":                                      "member:read",
+		"/role.v1.RoleService/CreateRole":                                     "role:write",
+		"/role.v1.RoleService/UpdateRole":                                     "role:write",
+		"/role.v1.RoleService/DeleteRole":                                     "role:write",
 	} {
 		assert.Equal(t, []string{want}, table[proc], proc)
 	}
@@ -159,4 +168,12 @@ func TestPermissionTable_Spec15(t *testing.T) {
 func TestFor(t *testing.T) {
 	assert.Equal(t, []string{scope.ProjectRead}, For("/project.v1.ProjectService/GetProject"))
 	assert.Nil(t, For("/nope.v1.Nope/Nothing"), "an unknown procedure has no permission, so it is denied")
+}
+
+func TestPermissionTable_AdminIsStaffOnly(t *testing.T) {
+	methods := adminv1.File_admin_v1_admin_proto.Services().ByName("AdminService").Methods()
+	for i := range methods.Len() {
+		proc := "/admin.v1.AdminService/" + string(methods.Get(i).Name())
+		assert.Equal(t, []string{authz.StaffOnly}, For(proc), proc)
+	}
 }

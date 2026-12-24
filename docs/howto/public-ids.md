@@ -24,7 +24,7 @@ Use this whenever an identifier crosses a surface: a new RPC field, MCP tool arg
    }
    ```
 
-3. **Lookup.** `ByPublicID(ctx, publicID)` on the store and the service; an unknown id is the domain's `*NotFoundError` ([store-method.md](store-method.md)).
+3. **Lookup.** `ByPublicID(ctx, publicID)` on the store and the service; an unknown id is the domain's `*NotFoundError` ([store-method.md](store-method.md)). A project resolves in any org through a `SECURITY DEFINER` lookup (`RefByPublicID`), so the handler can check reach in the project's own org before it reads more.
 4. **Proto rule.** Every id field gets the shared shape rule, so a UUID or garbage is refused with `InvalidArgument` before the handler runs. Mark a removed field `reserved "public_id";`. See [rpc.md](rpc.md).
 
    ```proto
@@ -37,23 +37,23 @@ Use this whenever an identifier crosses a surface: a new RPC field, MCP tool arg
 5. **Resolve once, at the edge.** In `<domain>/controlplane.go`, through the `Refs` port in `ports.go`. Boot fills it with `publicIDs` (`internal/boot/publicids.go`), which serves `controlplane.Refs`. `ok == false` means unknown. Answer "not found" for unknown and out-of-reach alike:
 
    ```go
-   // SECURITY: an unknown project and a project out of reach answer the same not-found.
+   // SECURITY: an unknown project and a project out of reach answer the same not-found; the ctx it returns is scoped to the project's org.
    func (s *ProjectService) reachable(
        ctx context.Context,
        publicID string,
        reach func(ctx context.Context, orgID, projectID uuid.UUID) bool,
-   ) (*Project, error) {
+   ) (context.Context, *Project, error) {
        p, err := s.projects.ByPublicID(ctx, publicID)
        if IsNotFoundError(err) {
-           return nil, &NotFoundError{}
+           return ctx, nil, &NotFoundError{}
        }
        if err != nil {
-           return nil, err
+           return ctx, nil, err
        }
        if !reach(ctx, p.OrgID, p.ID) {
-           return nil, &NotFoundError{}
+           return ctx, nil, &NotFoundError{}
        }
-       return p, nil
+       return tenant.WithOrg(ctx, p.OrgID), p, nil
    }
    ```
 
@@ -89,7 +89,7 @@ The tests that guard the rule:
 | `TestMCP_ToolResultsHoldNoUUID` (`internal/boot`)       | every MCP tool result                                                        |
 | `TestDeliveryCarriesPublicIDsOnly` (`internal/webhook`) | webhook body and headers                                                     |
 | `TestProjectReach_IDOnlyRPCs` (`internal/project`)      | a foreign project, by public id or UUID, is not found (per-domain unit test) |
-| `TestProjectStore_ByPublicID` (`internal/project`)      | the store finds by public id, and a UUID is not a public id                  |
+| `TestProjectStore_RefByPublicID` (`internal/project`)   | the store resolves a public id of any org, and a UUID is not a public id     |
 
 ## Reference code
 

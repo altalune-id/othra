@@ -10,13 +10,15 @@ import (
 	"github.com/altalune-id/othra/internal/project"
 )
 
-// ProjectStore is a project.Store test double that returns its configured values or Err.
+// ProjectStore is a project.Store test double that returns its configured values or Err; Count reports Existing.
 type ProjectStore struct {
+	Existing     int64
 	Err          error
 	Project      *project.Project
 	Projects     []*project.Project
 	SaveFn       func(*project.Project) error
 	Saved        *project.Project
+	SavedInTx    bool
 	TakenHandles []string
 	Issuer       *project.Issuer
 	HandleSetErr error
@@ -27,13 +29,17 @@ type ProjectStore struct {
 var _ project.Store = (*ProjectStore)(nil)
 
 // Save implements project.Store.
-func (f *ProjectStore) Save(_ context.Context, p *project.Project) error {
+func (f *ProjectStore) Save(ctx context.Context, p *project.Project) error {
 	f.Saved = p
+	f.SavedInTx = InTx(ctx)
 	if f.SaveFn != nil {
 		return f.SaveFn(p)
 	}
 	return f.Err
 }
+
+// Count implements project.Store.
+func (f *ProjectStore) Count(context.Context, uuid.UUID) (int64, error) { return f.Existing, f.Err }
 
 // ByID implements project.Store.
 func (f *ProjectStore) ByID(context.Context, uuid.UUID) (*project.Project, error) {

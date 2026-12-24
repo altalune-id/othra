@@ -5,6 +5,8 @@
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../buf/validate/validate_pb.js";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import { file_mcp_v1_annotations } from "../../mcp/v1/annotations_pb.js";
 import type { Org } from "../../org/v1/org_pb.js";
 import { file_org_v1_org } from "../../org/v1/org_pb.js";
@@ -15,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/auth.proto.
  */
 export const file_auth_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SB2F1dGgudjEiSgoTQ3JlYXRlT3duT3JnUmVxdWVzdBIaCgRuYW1lGAEgASgJQgy6SAnIAQFyBJDkMgESFwoEc2x1ZxgCIAEoCUIJukgGcgSg5DIBIjAKFENyZWF0ZU93bk9yZ1Jlc3BvbnNlEhgKA29yZxgBIAEoCzILLm9yZy52MS5PcmciDwoNV2hvYW1pUmVxdWVzdCLFAgoOV2hvYW1pUmVzcG9uc2USDgoGc291cmNlGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDQoFZW1haWwYAyABKAkSDAoEbmFtZRgEIAEoCRISCgphdmF0YXJfdXJsGAUgASgJEhAKCGtleV9oaW50GA0gASgJEhAKCG93bmVyX2lkGAcgASgJEhUKDWFjdGl2ZV9vcmdfaWQYCCABKAkSFwoPYWN0aXZlX29yZ19zbHVnGAkgASgJEhkKEWFjdGl2ZV9wcm9qZWN0X2lkGAogASgJEhMKC3Blcm1pc3Npb25zGAsgAygJEhAKCG9wZXJhdG9yGAwgASgIEhQKDG9yZ19jcmVhdGlvbhgOIAEoCBIUCgxmaWxlX3VwbG9hZHMYDyABKAgSEQoJcGFzc3dvcmRzGBAgASgISgQIBhAHUgZrZXlfaWQihgEKFFVwZGF0ZVByb2ZpbGVSZXF1ZXN0Em4KBG5hbWUYASABKAlCYLpIXboBWgoVdXNlci5uYW1lLm1heF9sZW4uMjAwGkF0aGlzLnRyaW0oKS5zaXplKCkgPD0gMjAwID8gJycgOiAnbXVzdCBiZSBhdCBtb3N0IDIwMCBjaGFyYWN0ZXJzJyI2ChVVcGRhdGVQcm9maWxlUmVzcG9uc2USDwoHdXNlcl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIl4KFUNoYW5nZVBhc3N3b3JkUmVxdWVzdBIgChBjdXJyZW50X3Bhc3N3b3JkGAEgASgJQga6SAPIAQESIwoMbmV3X3Bhc3N3b3JkGAIgASgJQg26SArIAQFyBRAMGIACIhgKFkNoYW5nZVBhc3N3b3JkUmVzcG9uc2UiGgoYU2lnbk91dEV2ZXJ5d2hlcmVSZXF1ZXN0Ii8KGVNpZ25PdXRFdmVyeXdoZXJlUmVzcG9uc2USEgoKc2lnbmVkX291dBgBIAEoCCIwChNTZXRBY3RpdmVPcmdSZXF1ZXN0EhkKBm9yZ19pZBgBIAEoCUIJukgGcgSI5DIBIjsKFFNldEFjdGl2ZU9yZ1Jlc3BvbnNlEiMKAm1lGAEgASgLMhcuYXV0aC52MS5XaG9hbWlSZXNwb25zZTLIBAoLQXV0aFNlcnZpY2USlQEKBldob2FtaRIWLmF1dGgudjEuV2hvYW1pUmVxdWVzdBoXLmF1dGgudjEuV2hvYW1pUmVzcG9uc2UiWsrzGFYKC2F1dGhfd2hvYW1pEkJXaG8gdGhpcyBNQ1AgY2xpZW50IGFjdHMgYXM6IHVzZXIgb3Iga2V5LCBhY3RpdmUgb3JnLCBwZXJtaXNzaW9ucy4qA2FwcBJQCg1VcGRhdGVQcm9maWxlEh0uYXV0aC52MS5VcGRhdGVQcm9maWxlUmVxdWVzdBoeLmF1dGgudjEuVXBkYXRlUHJvZmlsZVJlc3BvbnNlIgASUwoOQ2hhbmdlUGFzc3dvcmQSHi5hdXRoLnYxLkNoYW5nZVBhc3N3b3JkUmVxdWVzdBofLmF1dGgudjEuQ2hhbmdlUGFzc3dvcmRSZXNwb25zZSIAElwKEVNpZ25PdXRFdmVyeXdoZXJlEiEuYXV0aC52MS5TaWduT3V0RXZlcnl3aGVyZVJlcXVlc3QaIi5hdXRoLnYxLlNpZ25PdXRFdmVyeXdoZXJlUmVzcG9uc2UiABJNCgxTZXRBY3RpdmVPcmcSHC5hdXRoLnYxLlNldEFjdGl2ZU9yZ1JlcXVlc3QaHS5hdXRoLnYxLlNldEFjdGl2ZU9yZ1Jlc3BvbnNlIgASTQoMQ3JlYXRlT3duT3JnEhwuYXV0aC52MS5DcmVhdGVPd25PcmdSZXF1ZXN0Gh0uYXV0aC52MS5DcmVhdGVPd25PcmdSZXNwb25zZSIAQokBCgtjb20uYXV0aC52MUIJQXV0aFByb3RvUAFaMmdpdGh1Yi5jb20vYWx0YWx1bmUtaWQvb3RocmEvZ2VuL2dvL2F1dGgvdjE7YXV0aHYxogIDQVhYqgIHQXV0aC5WMcoCB0F1dGhcVjHiAhNBdXRoXFYxXEdQQk1ldGFkYXRh6gIIQXV0aDo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_mcp_v1_annotations, file_org_v1_org, file_othra_v1_rules]);
+  fileDesc("ChJhdXRoL3YxL2F1dGgucHJvdG8SB2F1dGgudjEiSgoTQ3JlYXRlT3duT3JnUmVxdWVzdBIaCgRuYW1lGAEgASgJQgy6SAnIAQFyBJDkMgESFwoEc2x1ZxgCIAEoCUIJukgGcgSg5DIBIjAKFENyZWF0ZU93bk9yZ1Jlc3BvbnNlEhgKA29yZxgBIAEoCzILLm9yZy52MS5PcmciDwoNV2hvYW1pUmVxdWVzdCL+AgoOV2hvYW1pUmVzcG9uc2USDgoGc291cmNlGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDQoFZW1haWwYAyABKAkSDAoEbmFtZRgEIAEoCRISCgphdmF0YXJfdXJsGAUgASgJEhAKCGtleV9oaW50GA0gASgJEhAKCG93bmVyX2lkGAcgASgJEhUKDWFjdGl2ZV9vcmdfaWQYCCABKAkSFwoPYWN0aXZlX29yZ19zbHVnGAkgASgJEhkKEWFjdGl2ZV9wcm9qZWN0X2lkGAogASgJEhMKC3Blcm1pc3Npb25zGAsgAygJEhAKCG9wZXJhdG9yGAwgASgIEhQKDG9yZ19jcmVhdGlvbhgOIAEoCBIUCgxmaWxlX3VwbG9hZHMYDyABKAgSEQoJcGFzc3dvcmRzGBAgASgIEg0KBXN0YWZmGBEgASgIEigKB3N1cHBvcnQYEiABKAsyFy5hdXRoLnYxLlN1cHBvcnRTZXNzaW9uSgQIBhAHUgZrZXlfaWQikgEKDlN1cHBvcnRTZXNzaW9uEg4KBm9yZ19pZBgBIAEoCRIQCghvcmdfc2x1ZxgCIAEoCRIQCghvcmdfbmFtZRgDIAEoCRIOCgZyZWFzb24YBCABKAkSDAoEbW9kZRgFIAEoCRIuCgpleHBpcmVzX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKGAQoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSbgoEbmFtZRgBIAEoCUJgukhdugFaChV1c2VyLm5hbWUubWF4X2xlbi4yMDAaQXRoaXMudHJpbSgpLnNpemUoKSA8PSAyMDAgPyAnJyA6ICdtdXN0IGJlIGF0IG1vc3QgMjAwIGNoYXJhY3RlcnMnIjYKFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIPCgd1c2VyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiXgoVQ2hhbmdlUGFzc3dvcmRSZXF1ZXN0EiAKEGN1cnJlbnRfcGFzc3dvcmQYASABKAlCBrpIA8gBARIjCgxuZXdfcGFzc3dvcmQYAiABKAlCDbpICsgBAXIFEAwYgAIiGAoWQ2hhbmdlUGFzc3dvcmRSZXNwb25zZSIaChhTaWduT3V0RXZlcnl3aGVyZVJlcXVlc3QiLwoZU2lnbk91dEV2ZXJ5d2hlcmVSZXNwb25zZRISCgpzaWduZWRfb3V0GAEgASgIIjAKE1NldEFjdGl2ZU9yZ1JlcXVlc3QSGQoGb3JnX2lkGAEgASgJQgm6SAZyBIjkMgEiOwoUU2V0QWN0aXZlT3JnUmVzcG9uc2USIwoCbWUYASABKAsyFy5hdXRoLnYxLldob2FtaVJlc3BvbnNlMsgECgtBdXRoU2VydmljZRKVAQoGV2hvYW1pEhYuYXV0aC52MS5XaG9hbWlSZXF1ZXN0GhcuYXV0aC52MS5XaG9hbWlSZXNwb25zZSJayvMYVgoLYXV0aF93aG9hbWkSQldobyB0aGlzIE1DUCBjbGllbnQgYWN0cyBhczogdXNlciBvciBrZXksIGFjdGl2ZSBvcmcsIHBlcm1pc3Npb25zLioDYXBwElAKDVVwZGF0ZVByb2ZpbGUSHS5hdXRoLnYxLlVwZGF0ZVByb2ZpbGVSZXF1ZXN0Gh4uYXV0aC52MS5VcGRhdGVQcm9maWxlUmVzcG9uc2UiABJTCg5DaGFuZ2VQYXNzd29yZBIeLmF1dGgudjEuQ2hhbmdlUGFzc3dvcmRSZXF1ZXN0Gh8uYXV0aC52MS5DaGFuZ2VQYXNzd29yZFJlc3BvbnNlIgASXAoRU2lnbk91dEV2ZXJ5d2hlcmUSIS5hdXRoLnYxLlNpZ25PdXRFdmVyeXdoZXJlUmVxdWVzdBoiLmF1dGgudjEuU2lnbk91dEV2ZXJ5d2hlcmVSZXNwb25zZSIAEk0KDFNldEFjdGl2ZU9yZxIcLmF1dGgudjEuU2V0QWN0aXZlT3JnUmVxdWVzdBodLmF1dGgudjEuU2V0QWN0aXZlT3JnUmVzcG9uc2UiABJNCgxDcmVhdGVPd25PcmcSHC5hdXRoLnYxLkNyZWF0ZU93bk9yZ1JlcXVlc3QaHS5hdXRoLnYxLkNyZWF0ZU93bk9yZ1Jlc3BvbnNlIgBCiQEKC2NvbS5hdXRoLnYxQglBdXRoUHJvdG9QAVoyZ2l0aHViLmNvbS9hbHRhbHVuZS1pZC9vdGhyYS9nZW4vZ28vYXV0aC92MTthdXRodjGiAgNBWFiqAgdBdXRoLlYxygIHQXV0aFxWMeICE0F1dGhcVjFcR1BCTWV0YWRhdGHqAghBdXRoOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_mcp_v1_annotations, file_org_v1_org, file_othra_v1_rules]);
 
 /**
  * @generated from message auth.v1.CreateOwnOrgRequest
@@ -163,6 +165,20 @@ export type WhoamiResponse = Message<"auth.v1.WhoamiResponse"> & {
    * @generated from field: bool passwords = 16;
    */
   passwords: boolean;
+
+  /**
+   * Whether this person is staff on this request (cloud only).
+   *
+   * @generated from field: bool staff = 17;
+   */
+  staff: boolean;
+
+  /**
+   * The open support session, when staff are visiting an org.
+   *
+   * @generated from field: auth.v1.SupportSession support = 18;
+   */
+  support?: SupportSession;
 };
 
 /**
@@ -171,6 +187,52 @@ export type WhoamiResponse = Message<"auth.v1.WhoamiResponse"> & {
  */
 export const WhoamiResponseSchema: GenMessage<WhoamiResponse> = /*@__PURE__*/
   messageDesc(file_auth_v1_auth, 3);
+
+/**
+ * SupportSession is a staff member's time-boxed visit to one org.
+ *
+ * @generated from message auth.v1.SupportSession
+ */
+export type SupportSession = Message<"auth.v1.SupportSession"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string org_slug = 2;
+   */
+  orgSlug: string;
+
+  /**
+   * @generated from field: string org_name = 3;
+   */
+  orgName: string;
+
+  /**
+   * @generated from field: string reason = 4;
+   */
+  reason: string;
+
+  /**
+   * read is the only mode.
+   *
+   * @generated from field: string mode = 5;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 6;
+   */
+  expiresAt?: Timestamp;
+};
+
+/**
+ * Describes the message auth.v1.SupportSession.
+ * Use `create(SupportSessionSchema)` to create a new message.
+ */
+export const SupportSessionSchema: GenMessage<SupportSession> = /*@__PURE__*/
+  messageDesc(file_auth_v1_auth, 4);
 
 /**
  * @generated from message auth.v1.UpdateProfileRequest
@@ -189,7 +251,7 @@ export type UpdateProfileRequest = Message<"auth.v1.UpdateProfileRequest"> & {
  * Use `create(UpdateProfileRequestSchema)` to create a new message.
  */
 export const UpdateProfileRequestSchema: GenMessage<UpdateProfileRequest> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 4);
+  messageDesc(file_auth_v1_auth, 5);
 
 /**
  * @generated from message auth.v1.UpdateProfileResponse
@@ -213,7 +275,7 @@ export type UpdateProfileResponse = Message<"auth.v1.UpdateProfileResponse"> & {
  * Use `create(UpdateProfileResponseSchema)` to create a new message.
  */
 export const UpdateProfileResponseSchema: GenMessage<UpdateProfileResponse> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 5);
+  messageDesc(file_auth_v1_auth, 6);
 
 /**
  * @generated from message auth.v1.ChangePasswordRequest
@@ -235,7 +297,7 @@ export type ChangePasswordRequest = Message<"auth.v1.ChangePasswordRequest"> & {
  * Use `create(ChangePasswordRequestSchema)` to create a new message.
  */
 export const ChangePasswordRequestSchema: GenMessage<ChangePasswordRequest> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 6);
+  messageDesc(file_auth_v1_auth, 7);
 
 /**
  * @generated from message auth.v1.ChangePasswordResponse
@@ -248,7 +310,7 @@ export type ChangePasswordResponse = Message<"auth.v1.ChangePasswordResponse"> &
  * Use `create(ChangePasswordResponseSchema)` to create a new message.
  */
 export const ChangePasswordResponseSchema: GenMessage<ChangePasswordResponse> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 7);
+  messageDesc(file_auth_v1_auth, 8);
 
 /**
  * @generated from message auth.v1.SignOutEverywhereRequest
@@ -261,7 +323,7 @@ export type SignOutEverywhereRequest = Message<"auth.v1.SignOutEverywhereRequest
  * Use `create(SignOutEverywhereRequestSchema)` to create a new message.
  */
 export const SignOutEverywhereRequestSchema: GenMessage<SignOutEverywhereRequest> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 8);
+  messageDesc(file_auth_v1_auth, 9);
 
 /**
  * @generated from message auth.v1.SignOutEverywhereResponse
@@ -280,7 +342,7 @@ export type SignOutEverywhereResponse = Message<"auth.v1.SignOutEverywhereRespon
  * Use `create(SignOutEverywhereResponseSchema)` to create a new message.
  */
 export const SignOutEverywhereResponseSchema: GenMessage<SignOutEverywhereResponse> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 9);
+  messageDesc(file_auth_v1_auth, 10);
 
 /**
  * @generated from message auth.v1.SetActiveOrgRequest
@@ -299,7 +361,7 @@ export type SetActiveOrgRequest = Message<"auth.v1.SetActiveOrgRequest"> & {
  * Use `create(SetActiveOrgRequestSchema)` to create a new message.
  */
 export const SetActiveOrgRequestSchema: GenMessage<SetActiveOrgRequest> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 10);
+  messageDesc(file_auth_v1_auth, 11);
 
 /**
  * @generated from message auth.v1.SetActiveOrgResponse
@@ -318,7 +380,7 @@ export type SetActiveOrgResponse = Message<"auth.v1.SetActiveOrgResponse"> & {
  * Use `create(SetActiveOrgResponseSchema)` to create a new message.
  */
 export const SetActiveOrgResponseSchema: GenMessage<SetActiveOrgResponse> = /*@__PURE__*/
-  messageDesc(file_auth_v1_auth, 11);
+  messageDesc(file_auth_v1_auth, 12);
 
 /**
  * @generated from service auth.v1.AuthService

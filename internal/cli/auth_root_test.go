@@ -51,6 +51,8 @@ func (f fakeSignIn) LoginLocal(_ context.Context, c auth.Credentials) (session.P
 	return f.p, nil
 }
 
+func (fakeSignIn) Suspended(context.Context, string) error { return nil }
+
 func (f fakeSignIn) Logout(ctx context.Context, sid string) error { return f.store.Delete(ctx, sid) }
 
 func (fakeSignIn) InviteMismatch(context.Context, string, string) (bool, error) { return false, nil }

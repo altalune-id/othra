@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/storage"
 )
 
@@ -32,4 +33,10 @@ type Members interface {
 // OrgSlugs gives an org's slug, from which a new project's default issuer handle is built.
 type OrgSlugs interface {
 	Slug(ctx context.Context, orgID uuid.UUID) (string, error)
+}
+
+// Limits locks the subject a create counts against and checks a count against its limit; both join the transaction on ctx.
+type Limits interface {
+	Lock(ctx context.Context, subs ...limits.Subject) error
+	Check(ctx context.Context, key limits.Key, sub limits.Subject, used int64) error
 }

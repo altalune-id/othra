@@ -107,3 +107,11 @@ describe('errorMeta', () => {
     expect(errorMeta(new Error('x'))).toEqual({});
   });
 });
+
+describe('a refused permission', () => {
+  it('is final, so no retry is offered', () => {
+    const view = describeError(new ConnectError('denied', Code.PermissionDenied), k => k, () => false, 'x');
+    expect(toShown(view, id => id).final).toBe(true);
+    expect(toShown(describeError(new ConnectError('down', Code.Unavailable), k => k, () => false, 'x'), id => id).final).toBeUndefined();
+  });
+});

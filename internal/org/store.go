@@ -21,6 +21,8 @@ type Reader interface {
 	System(ctx context.Context) (*Org, error)
 	ListForUser(ctx context.Context, userID uuid.UUID) ([]*Org, error)
 	IDs(ctx context.Context) ([]uuid.UUID, error)
+	// CountCreatedBy counts the orgs userID created, the system org aside, across every org.
+	CountCreatedBy(ctx context.Context, userID uuid.UUID) (int64, error)
 }
 
 // Writer writes Org aggregates.

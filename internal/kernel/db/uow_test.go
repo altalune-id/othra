@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -196,4 +197,13 @@ func TestContextWithTx(t *testing.T) {
 	ctx := ContextWithTx(context.Background(), nil)
 	_, ok = CurrentTx(ctx)
 	assert.True(t, ok)
+}
+
+type otherKey struct{}
+
+func TestWithReadOnly_SurvivesDerivedContext(t *testing.T) {
+	assert.False(t, ReadOnly(context.Background()))
+	marked := WithReadOnly(context.Background())
+	assert.True(t, ReadOnly(context.WithValue(marked, otherKey{}, 1)))
+	assert.True(t, ReadOnly(tenant.WithOrg(marked, uuid.New())))
 }

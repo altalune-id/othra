@@ -3,6 +3,8 @@ package upstream
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -10,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/nanoid"
@@ -32,6 +35,7 @@ type Service struct {
 	unexpected apperror.UnexpectedFunc
 	now        func() time.Time
 	log        *slog.Logger
+	auditor    Auditor
 }
 
 // NewService builds the Service; seal keeps client secrets, guard reads the email-link switch and issuers names the redirect URI's issuer.
@@ -77,6 +81,12 @@ type CreateRequest struct {
 	Enabled      bool
 }
 
+// WithAuditor sets where admin changes are recorded.
+func (s *Service) WithAuditor(a Auditor) *Service {
+	s.auditor = a
+	return s
+}
+
 // List returns the project's upstreams.
 func (s *Service) List(ctx context.Context, orgID, projectID uuid.UUID) ([]*Upstream, error) {
 	ctx = scope(ctx, orgID, projectID)
@@ -120,7 +130,13 @@ func (s *Service) Create(ctx context.Context, orgID, projectID uuid.UUID, req Cr
 	if err != nil {
 		return nil, s.unexpected(ctx, "upstream: create", err)
 	}
-	if err := s.store.Insert(ctx, u, sealed); err != nil {
+	err = s.uow.RunInTx(ctx, func(ctx context.Context) error {
+		if err := s.store.Insert(ctx, u, sealed); err != nil {
+			return err
+		}
+		return s.record(ctx, "upstream.created", u, nil)
+	})
+	if err != nil {
 		return nil, s.errOrReport(ctx, "upstream: create", err)
 	}
 	s.logChange(ctx, "upstream: created", u)
@@ -148,7 +164,10 @@ func (s *Service) Update(ctx context.Context, orgID, projectID uuid.UUID, public
 		}
 		u.ClientID, u.UpdatedAt = clientID, s.now()
 		out = u
-		return s.store.Update(ctx, u, sealed)
+		if err := s.store.Update(ctx, u, sealed); err != nil {
+			return err
+		}
+		return s.record(ctx, "upstream.updated", u, map[string]string{"secret_changed": strconv.FormatBool(secret != "")})
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "upstream: update", err)
@@ -173,7 +192,10 @@ func (s *Service) SetEnabled(ctx context.Context, orgID, projectID uuid.UUID, pu
 		}
 		u.Enabled, u.UpdatedAt = enabled, s.now()
 		out = u
-		return s.store.Update(ctx, u, nil)
+		if err := s.store.Update(ctx, u, nil); err != nil {
+			return err
+		}
+		return s.record(ctx, "upstream.enabled_set", u, nil)
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "upstream: set enabled", err)
@@ -197,7 +219,10 @@ func (s *Service) Delete(ctx context.Context, orgID, projectID uuid.UUID, public
 			}
 		}
 		gone = u
-		return s.store.Delete(ctx, projectID, u.ID)
+		if err := s.store.Delete(ctx, projectID, u.ID); err != nil {
+			return err
+		}
+		return s.record(ctx, "upstream.deleted", u, nil)
 	})
 	if err != nil {
 		return s.errOrReport(ctx, "upstream: delete", err)
@@ -298,6 +323,17 @@ func aad(u *Upstream) []byte {
 func (s *Service) logChange(ctx context.Context, msg string, u *Upstream) {
 	s.log.LogAttrs(ctx, slog.LevelInfo, msg, slog.String("upstream", u.PublicID), slog.String("kind", string(u.Kind)),
 		slog.Bool("enabled", u.Enabled))
+}
+
+func (s *Service) record(ctx context.Context, action string, u *Upstream, detail map[string]string) error {
+	if s.auditor == nil {
+		return nil
+	}
+	out := map[string]string{"name": string(u.Kind), "enabled": strconv.FormatBool(u.Enabled)}
+	maps.Copy(out, detail)
+	return s.auditor.Record(ctx, audit.Event{
+		OrgID: u.OrgID, ProjectID: u.ProjectID, Action: action, TargetKind: "upstream", TargetID: u.PublicID, Detail: out,
+	})
 }
 
 func (s *Service) errOrReport(ctx context.Context, message string, err error) error {

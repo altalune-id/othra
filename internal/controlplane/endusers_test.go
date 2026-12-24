@@ -17,6 +17,7 @@ import (
 	"github.com/altalune-id/othra/internal/federation"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/project"
+	"github.com/altalune-id/othra/internal/testutil/fakes"
 )
 
 type fakeProjectRefs struct {
@@ -66,6 +67,7 @@ type adminFixture struct {
 	users  *fakeEndUsers
 	apps   *fakeApps
 	tokens *fakeTokens
+	audit  *fakes.Auditor
 	org    uuid.UUID
 }
 
@@ -77,10 +79,11 @@ func newAdminFixture() *adminFixture {
 		},
 		apps:   &fakeApps{apps: []*accountv1.ConnectedApp{{ClientId: "web"}}},
 		tokens: &fakeTokens{tokens: []*accountv1.PersonalToken{{Id: "pt-1"}}},
+		audit:  &fakes.Auditor{},
 		org:    uuid.New(),
 	}
 	slices := AccountSlices{Profile: fakeProfile{}, Apps: f.apps, Tokens: f.tokens}
-	f.svc = NewEndUserService(f.users, fakeMethods{}, slices, fakeProjectRefs{id: uuid.New(), org: f.org})
+	f.svc = NewEndUserService(f.users, fakeMethods{}, slices, fakeProjectRefs{id: uuid.New(), org: f.org}).WithAuditor(f.audit, fakes.Transactor{})
 	return f
 }
 
@@ -130,6 +133,26 @@ func TestEndUserService_Revokes(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"pt-1"}, f.tokens.revoked)
+
+	var got []map[string]string
+	var actions []string
+	for _, e := range f.audit.Events {
+		assert.Equal(t, f.org, e.OrgID)
+		assert.Equal(t, "eu-ana", e.TargetID)
+		actions, got = append(actions, e.Action), append(got, e.Detail)
+	}
+	assert.Equal(t, []string{"end_user.session_revoked", "end_user.app_disconnected", "end_user.token_revoked"}, actions)
+	assert.Equal(t, []map[string]string{{"session_id": "us-1"}, {"client_id": "web"}, {"token_id": "pt-1"}}, got)
+}
+
+func TestEndUserService_FailedRevokeIsNotRecorded(t *testing.T) {
+	f := newAdminFixture()
+	f.users.err = assert.AnError
+	_, err := f.svc.RevokeEndUserSession(f.as(true), connect.NewRequest(&enduserv1.RevokeEndUserSessionRequest{
+		ProjectId: "prj", EndUserId: "eu-ana", SessionId: "us-1",
+	}))
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Empty(t, f.audit.Events)
 }
 
 // SECURITY: an unknown project and one out of reach answer the same not-found, before anything is read or revoked.

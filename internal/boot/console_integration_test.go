@@ -18,6 +18,7 @@ import (
 	orgv1 "github.com/altalune-id/othra/gen/go/org/v1"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/install"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/internal/org"
@@ -152,7 +153,7 @@ func TestCreateOwnOrg_OneOrgPerPerson(t *testing.T) {
 			wins++
 			continue
 		}
-		assert.True(t, org.IsAlreadyOwnedError(err), "%v", err)
+		assert.True(t, limits.IsReachedError(err), "%v", err)
 	}
 	assert.Equal(t, 1, wins)
 
@@ -165,7 +166,7 @@ func TestCreateOwnOrg_OneOrgPerPerson(t *testing.T) {
 	assert.Len(t, projects, 1, "with its default project")
 
 	_, err = svcs.Auth.CreateOwnOrg(ctx, ana.ID, "Second", "")
-	assert.True(t, org.IsAlreadyOwnedError(err))
+	assert.True(t, limits.IsReachedError(err))
 }
 
 // SECURITY: a cloud boot puts the console client's URIs back to the ones http.baseURL derives, like selfhosted.
@@ -251,7 +252,7 @@ func TestSignInLink_RescuesTheOwnerSeat(t *testing.T) {
 	assert.Error(t, err, "no account and no seat")
 }
 
-// SECURITY: a cloud person's CreateOrg makes them the owner, never an orphan org, and a second one is ORG006.
+// SECURITY: a cloud person's CreateOrg makes them the owner, never an orphan org, and a second one is over their limit.
 func TestCreateOrg_ThePersonOwnsIt(t *testing.T) {
 	svcs, _ := cloudServices(t)
 	ctx := t.Context()
@@ -269,5 +270,5 @@ func TestCreateOrg_ThePersonOwnsIt(t *testing.T) {
 	assert.Equal(t, member.RoleOwner, m.Role)
 
 	_, err = plane.CreateOrg(as, connect.NewRequest(&orgv1.CreateOrgRequest{Name: "Second"}))
-	assert.True(t, org.IsAlreadyOwnedError(err), "%v", err)
+	assert.True(t, limits.IsReachedError(err), "%v", err)
 }

@@ -16,9 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/altalune-id/othra/internal/auth"
+	"github.com/altalune-id/othra/internal/kernel/limits"
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/org/invite"
 	"github.com/altalune-id/othra/internal/org/member"
+	"github.com/altalune-id/othra/internal/testutil/fakes"
 	"github.com/altalune-id/othra/internal/user"
 	"github.com/altalune-id/othra/internal/web"
 	"github.com/altalune-id/othra/internal/web/layout"
@@ -225,7 +227,7 @@ func TestWeb_NewPersonJoinsInOneStep(t *testing.T) {
 	page := f.get("/invite", ck)
 	require.Equal(t, http.StatusOK, page.Code)
 	body := page.Body.String()
-	assert.Contains(t, body, "Olga invited you to join Acme as Admin.")
+	assert.Contains(t, body, "Olga invited you to join Acme as “Admin”.")
 	assert.Contains(t, body, `name="email" value="bob@x.io"`)
 	assert.Contains(t, body, `readonly`)
 	assert.Contains(t, body, `name="name"`)
@@ -325,7 +327,7 @@ func TestWeb_SignedInAsTheInvitedEmail(t *testing.T) {
 	s := f.sessionFor(t, "bob@x.io")
 
 	page := f.get("/invite", ck, s)
-	assert.Contains(t, page.Body.String(), "Join Acme as Member, invited by Olga.")
+	assert.Contains(t, page.Body.String(), "Join Acme as “Member”, invited by Olga.")
 	assert.Contains(t, page.Body.String(), `action="/invite/accept"`)
 
 	rec := f.post("/invite/accept", nil, ck, s)
@@ -514,4 +516,53 @@ func TestWeb_JoinWithOthraOnly(t *testing.T) {
 	none := newMethodsWebFixture(t, false, layout.Limits{})
 	ck = none.open(t, none.create("dan@x.io", member.RoleMember))
 	assert.Contains(t, none.get("/invite", ck).Body.String(), "no way to sign in yet")
+}
+
+func (f *webFixture) fullOrg() {
+	f.members.WithLimits(&fakes.Limits{Max: map[limits.Key]int64{limits.OrgMembers: 2}})
+}
+
+func TestPostJoin_ShowsLimitRefusal(t *testing.T) {
+	f := newWebFixture(t, false)
+	ck := f.open(t, f.create("bob@x.io", member.RoleMember))
+	f.fullOrg()
+
+	rec := f.post("/invite/join", joinForm("Bob", "a sturdy passphrase"), ck)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "This organization has reached its limit of 2 members and pending invites.")
+	assert.Contains(t, rec.Body.String(), `role="alert"`)
+	assert.Nil(t, cookieNamed(rec, session.CookieName), "not signed in")
+	if u, err := f.users.ByEmail(f.ctx, "bob@x.io"); err == nil {
+		_, err = f.members.Find(f.ctx, f.org, u.ID)
+		assert.True(t, member.IsNotFoundError(err), "no membership row")
+	}
+}
+
+func TestPostAccept_ShowsLimitRefusal(t *testing.T) {
+	f := newWebFixture(t, false)
+	id := f.account(t, "bob@x.io")
+	ck := f.open(t, f.create("bob@x.io", member.RoleMember))
+	s := f.sessionFor(t, "bob@x.io")
+	f.fullOrg()
+
+	rec := f.post("/invite/accept", nil, ck, s)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "This organization has reached its limit of 2 members and pending invites.")
+	_, err := f.members.Find(f.ctx, f.org, id)
+	assert.True(t, member.IsNotFoundError(err), "no membership row")
+}
+
+func (pt passThrough) RefreshSession(ctx context.Context, _ string, p session.Principal) (session.Principal, error) {
+	return pt.Refresh(ctx, p)
+}
+
+func TestWeb_LandingNamesTheCustomRole(t *testing.T) {
+	f := newWebFixture(t, true)
+	viewer := uuid.New()
+	f.members.WithRoles(roleBook{viewer: {org: f.org, name: "Webhook editor", perms: []string{"webhook:read"}}})
+	c, err := f.svc.CreateWithRole(f.ctx, f.owner, f.org, "bob@x.io", member.RoleCustom, viewer)
+	require.NoError(t, err)
+	page := f.get("/invite", f.open(t, c))
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), "invited you to join Acme as “Webhook editor”.")
 }

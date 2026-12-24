@@ -5,6 +5,7 @@ import { useCan } from '~/composables/useCan';
 export function useProjectNav() {
   const route = useRoute();
   const { t } = useI18n();
+  const canSeeWebhooks = useCan('webhook:read');
   const canSeeEndUsers = useCan('end_user:read');
   const base = computed(() => `/o/${route.params.org}/projects/${route.params.project}`);
 
@@ -38,6 +39,6 @@ export function useProjectNav() {
         item('issuer', t('issuer.title'), '/settings/issuer', 'lucide:badge-check'),
       ],
     },
-    { label: t('nav.group_developers'), items: [item('webhooks', t('webhooks.title'), '/webhooks', 'lucide:webhook')] },
+    ...(canSeeWebhooks.value ? [{ label: t('nav.group_developers'), items: [item('webhooks', t('webhooks.title'), '/webhooks', 'lucide:webhook')] }] : []),
   ]);
 }

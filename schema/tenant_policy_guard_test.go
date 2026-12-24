@@ -71,7 +71,7 @@ func TestMigrations_EveryOrgOwnedTableForcesItsPolicy(t *testing.T) {
 }
 
 //nolint:gochecknoglobals // the tables whose rows are evidence: read and append only.
-var appendOnly = map[string]bool{"end_user_terms": true}
+var appendOnly = map[string]bool{"end_user_terms": true, "audit_events": true}
 
 // SECURITY: a project-owned table checks the project as well as the org, on reads and writes alike.
 func TestMigrations_ProjectOwnedTablesCheckTheProject(t *testing.T) {

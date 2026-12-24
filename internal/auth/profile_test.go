@@ -102,3 +102,26 @@ func TestService_SignOutEverywhereEndsConsoleSessionsWhateverFailsAfter(t *testi
 		assert.False(t, ok, "%s ended anyway", sid)
 	}
 }
+
+func TestService_RevokeAccessEndsConsoleSessionsAndSystemGrants(t *testing.T) {
+	f := newFixture(t, BasicCredentials{})
+	linked := f.addUser(t, "ada@example.com", false)
+	linked.IDPIssuer, linked.IDPSubject = ConsoleIssuer, "eu_ada"
+	local := f.addUser(t, "bob@example.com", true)
+	ctx := t.Context()
+	require.NoError(t, f.sessions.Save(ctx, "a1", sessionOf(linked), time.Now().Add(time.Hour)))
+	require.NoError(t, f.sessions.Save(ctx, "b1", sessionOf(local), time.Now().Add(time.Hour)))
+
+	require.NoError(t, f.svc.RevokeAccess(ctx, linked.ID))
+	_, ok, err := f.sessions.Load(ctx, "a1")
+	require.NoError(t, err)
+	assert.False(t, ok)
+	_, ok, err = f.sessions.Load(ctx, "b1")
+	require.NoError(t, err)
+	assert.True(t, ok, "another person's session stays")
+
+	require.NoError(t, f.svc.RevokeAccess(ctx, local.ID))
+	assert.Equal(t, []string{"eu_ada"}, f.system.revoked, "only an account linked to /p/system has grants there")
+	f.system.err = errors.New("system down")
+	assert.ErrorIs(t, f.svc.RevokeAccess(ctx, linked.ID), f.system.err)
+}

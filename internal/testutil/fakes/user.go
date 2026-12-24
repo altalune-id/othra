@@ -71,8 +71,21 @@ func (f *UserStore) SetName(_ context.Context, id uuid.UUID, name string) (*user
 	return &u, nil
 }
 
-// Lock implements user.Store; the fake has no rows to lock.
-func (f *UserStore) Lock(context.Context, uuid.UUID) error { return f.Err }
+// RecordSignIn implements user.Store.
+func (f *UserStore) RecordSignIn(_ context.Context, id uuid.UUID, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return f.Err
+	}
+	u, ok := f.users[id]
+	if !ok {
+		return &user.NotFoundError{}
+	}
+	u.LastSignInAt = &at
+	f.users[id] = u
+	return nil
+}
 
 // ByIDP implements user.Store.
 func (f *UserStore) ByIDP(_ context.Context, issuer, subject string) (*user.User, error) {
@@ -163,4 +176,20 @@ func (f *UserStore) Len() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.users)
+}
+
+// SetSuspended implements user.Store.
+func (f *UserStore) SetSuspended(_ context.Context, id uuid.UUID, at *time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return f.Err
+	}
+	u, ok := f.users[id]
+	if !ok {
+		return &user.NotFoundError{}
+	}
+	u.SuspendedAt = at
+	f.users[id] = u
+	return nil
 }

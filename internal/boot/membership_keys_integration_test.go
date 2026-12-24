@@ -62,12 +62,12 @@ func TestAPI_APersonPreparesAPersonalKeyInAnotherMembership(t *testing.T) {
 	assert.Equal(t, member.BuiltinPermissions(member.RoleAdmin), byID[alpha.PublicID])
 }
 
-// An operator whose active org is another one lists and revokes the project-limited personal key they made in an org they belong to.
-func TestAPI_AnOperatorManagesAProjectKeyInAnotherOrg(t *testing.T) {
+// A person whose active org is another one lists and revokes the project-limited personal key they made in an org they belong to.
+func TestAPI_APersonManagesAProjectKeyInAnotherOrg(t *testing.T) {
 	f := newAPIFixture(t)
 	beta := f.newOrg(t, "beta-operator")
 	cookie, p, userID := f.personCookie(t, "operator@example.com", member.RoleAdmin)
-	require.True(t, p.Operator, "an admin of the system org is an operator")
+	require.False(t, p.Operator, "an admin of the system org is never an operator")
 	_, err := f.svcs.Members.Add(t.Context(), beta.ID, userID, member.RoleOwner)
 	require.NoError(t, err)
 
@@ -123,12 +123,12 @@ func TestAPI_ListProjectsByMembershipStopsAtTheMembership(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "an org key reaches only its own org: %v", err)
 }
 
-// An operator sees their role and permissions in each org they belong to, and none in an org they only reach as staff.
-func TestAPI_AnOperatorSeesTheirRoleInTheirMemberships(t *testing.T) {
+// SECURITY: an admin of the system org sees the orgs they belong to, each with the role held there, and no other org.
+func TestAPI_ASystemAdminSeesOnlyTheirMemberships(t *testing.T) {
 	f := newAPIFixture(t)
 	beta, gamma := f.newOrg(t, "beta-staff"), f.newOrg(t, "gamma-staff")
 	cookie, p, userID := f.personCookie(t, "staff@example.com", member.RoleAdmin)
-	require.True(t, p.Operator, "a system org admin is an operator in selfhosted")
+	require.False(t, p.Operator, "a system org admin is never an operator")
 	_, err := f.svcs.Members.Add(t.Context(), beta.ID, userID, member.RoleMember)
 	require.NoError(t, err)
 
@@ -138,11 +138,9 @@ func TestAPI_AnOperatorSeesTheirRoleInTheirMemberships(t *testing.T) {
 	for _, o := range orgs {
 		roles[o.GetId()], permissions[o.GetId()] = o.GetRole(), o.GetPermissions()
 	}
-	require.Contains(t, roles, gamma.PublicID, "an operator lists every org")
+	assert.NotContains(t, roles, gamma.PublicID, "no membership, no org")
 	assert.Equal(t, "admin", roles[f.orgID])
 	assert.Equal(t, member.BuiltinPermissions(member.RoleAdmin), permissions[f.orgID])
 	assert.Equal(t, "member", roles[beta.PublicID])
 	assert.Equal(t, member.BuiltinPermissions(member.RoleMember), permissions[beta.PublicID])
-	assert.Empty(t, roles[gamma.PublicID], "no membership, no role")
-	assert.Empty(t, permissions[gamma.PublicID])
 }

@@ -489,3 +489,29 @@ func TestService_BrandingChangeDropsTheIssuerCache(t *testing.T) {
 	require.Error(t, err)
 	assert.Len(t, changed, 3, "a refused or failed change drops nothing")
 }
+
+func TestCreate_RunsInOneUnitOfWork(t *testing.T) {
+	t.Run("given slug", func(t *testing.T) {
+		store := &fakes.ProjectStore{}
+		uow := &fakes.CountingTransactor{}
+		_, err := project.NewService(store, uow, fakes.NoMemberships{}, nil, "", testUnexpected()).WithOrgSlugs(fakes.OrgSlugs("")).Create(context.Background(), project.CreateRequest{OrgID: uuid.New(), Slug: "acme", Name: "Acme"})
+		require.NoError(t, err)
+		assert.Equal(t, 1, uow.Calls)
+		assert.True(t, store.SavedInTx)
+	})
+	t.Run("one unit of work per generated slug attempt", func(t *testing.T) {
+		calls := 0
+		store := &fakes.ProjectStore{SaveFn: func(*project.Project) error {
+			calls++
+			if calls < 3 {
+				return &project.AlreadyExistsError{}
+			}
+			return nil
+		}}
+		uow := &fakes.CountingTransactor{}
+		_, err := project.NewService(store, uow, fakes.NoMemberships{}, nil, "", testUnexpected()).WithOrgSlugs(fakes.OrgSlugs("")).Create(context.Background(), project.CreateRequest{OrgID: uuid.New(), Name: "Acme"})
+		require.NoError(t, err)
+		assert.Equal(t, 3, uow.Calls)
+		assert.True(t, store.SavedInTx)
+	})
+}

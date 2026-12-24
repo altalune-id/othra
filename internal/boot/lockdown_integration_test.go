@@ -29,6 +29,7 @@ import (
 	"github.com/altalune-id/othra/internal/org"
 	"github.com/altalune-id/othra/internal/org/member"
 	"github.com/altalune-id/othra/internal/permission"
+	"github.com/altalune-id/othra/internal/project"
 )
 
 type lockdown struct {
@@ -65,7 +66,7 @@ func newLockdown(t *testing.T, cfg config.Config) *lockdown {
 		console:         console,
 		consoleGate:     buildConsoleGate(cfg, svcs),
 		routes:          buildRoutes(cfg, svcs, nil, nil, nil),
-		session:         buildSessionMiddleware(svcs, nil),
+		session:         buildSessionMiddleware(cfg.HTTP.BasePath, svcs, nil),
 		installRequired: required,
 	})
 	return &lockdown{h: h, svcs: svcs, cfg: cfg}
@@ -193,8 +194,8 @@ func TestLockdown_StaleCookieNoLoop(t *testing.T) {
 
 func TestLockdown_OperatorStillTrusted(t *testing.T) {
 	ctx := session.PrincipalInto(context.Background(), session.Principal{Source: session.SourceBasic, Operator: true})
-	notPerson := slices.DeleteFunc(allMCPScopes(), func(s string) bool { return s == authz.PersonOnly })
-	assert.Equal(t, notPerson, mcpinternal.ScopesFromContext(ctx), "an operator holds everything but the person-only marker")
+	notPerson := slices.DeleteFunc(allMCPScopes(), func(s string) bool { return s == authz.PersonOnly || s == authz.StaffOnly })
+	assert.Equal(t, notPerson, mcpinternal.ScopesFromContext(ctx), "an operator holds everything but the person-only and staff markers")
 	assert.True(t, authz.ReachWholeOrg(ctx, uuid.New()), "an operator reaches every org")
 	assert.Empty(t, mcpinternal.ScopesFromContext(context.Background()), "no Principal holds no scope")
 }
@@ -280,4 +281,27 @@ func TestLockdown_BasicOperatorRevokesAnotherOrgsInvite(t *testing.T) {
 	rec := l.do(http.MethodPost, "/api/invite.v1.InviteService/RevokeInvite", h,
 		`{"orgId":"`+other.PublicID+`","inviteId":"`+c.Invite.PublicID+`"}`)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// The basic-mode operator works in the projects of an org it is not scoped to.
+func TestLockdown_BasicOperatorReachesAnotherOrgsProject(t *testing.T) {
+	l := basicLockdown(t)
+	ctx := t.Context()
+	o := saveReachOrg(t, &apiFixture{svcs: l.svcs}, "acme-basic", "Acme")
+	p, err := l.svcs.Projects.Create(ctx, project.CreateRequest{OrgID: o.ID, Slug: "side", Name: "Side"})
+	require.NoError(t, err)
+	header := http.Header{"Authorization": {basicAuth("ops", "basic-password")}, "Content-Type": {"application/json"}}
+	id := `{"projectId":"` + p.PublicID + `"}`
+	for path, body := range map[string]string{
+		"/api/client.v1.ClientService/ListClients":        id,
+		"/api/keys.v1.SigningKeyService/ListSigningKeys":  id,
+		"/api/enduser.v1.EndUserService/ListEndUsers":     id,
+		"/api/upstream.v1.UpstreamService/ListUpstreams":  id,
+		"/api/project.v1.ProjectService/GetProject":       `{"id":"` + p.PublicID + `"}`,
+		"/api/project.v1.ProjectService/UpdateProject":    `{"id":"` + p.PublicID + `","name":"Side two","slug":"side"}`,
+		"/api/keys.v1.SigningKeyService/RotateSigningKey": id,
+	} {
+		rec := l.do(http.MethodPost, path, header, body)
+		assert.Equal(t, http.StatusOK, rec.Code, "%s: %s", path, rec.Body)
+	}
 }

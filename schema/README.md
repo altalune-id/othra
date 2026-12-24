@@ -75,6 +75,9 @@ erDiagram
     end_users ||--o{ personal_tokens : owns
     resource_servers ||--o{ personal_tokens : "audience of"
     files |o--o{ projects : "logo_file_id"
+    orgs ||--o{ roles : has
+    roles |o--o{ memberships : "custom role"
+    roles |o--o{ invites : "custom role"
 
     orgs {
         uuid id PK
@@ -85,6 +88,38 @@ erDiagram
         uuid created_by FK "users, NULL in basic mode"
         timestamptz created_at
         timestamptz updated_at
+        text plan "limits plan, default first"
+    }
+    plan_limits {
+        text plan PK
+        text key PK
+        bigint value "NULL is unlimited"
+        timestamptz updated_at
+        uuid updated_by "who set it, NULL for the system"
+    }
+    limit_overrides {
+        text subject_kind PK "user, org or project"
+        uuid subject_id PK
+        text key PK
+        bigint value "NULL is unlimited"
+        timestamptz updated_at
+        uuid updated_by "who set it, NULL for the system"
+    }
+    audit_events {
+        uuid id PK
+        text public_id UK
+        uuid org_id "no foreign key: the history outlives the org"
+        uuid project_id "NULL when the event names no project"
+        text actor_kind "user, staff, api_key or system"
+        uuid actor_id "NULL for system"
+        text actor_email
+        text action "member.added, apikey.revoked, limit.set and so on"
+        text target_kind
+        text target_id "a public id"
+        text reason
+        text request_id
+        jsonb detail
+        timestamptz occurred_at
     }
     projects {
         uuid id PK
@@ -484,21 +519,34 @@ erDiagram
         timestamptz terms_accepted_at
         timestamptz created_at
         timestamptz updated_at
+        timestamptz last_sign_in_at "set at local and OIDC sign-in; NULL before the first"
+        timestamptz suspended_at "NULL unless the account is suspended"
     }
     memberships {
         uuid id PK
         text public_id UK
         uuid org_id FK
         uuid user_id FK
-        text role "owner, admin, member"
+        text role "owner, admin, member, custom"
         timestamptz created_at
+        uuid role_id FK "set exactly when role is custom"
+    }
+    roles {
+        uuid id PK
+        text public_id UK
+        uuid org_id FK
+        text name "unique per org, ignoring case"
+        text description
+        text_array permissions "explicit scope names, no wildcards"
+        timestamptz created_at
+        timestamptz updated_at
     }
     invites {
         uuid id PK
         text public_id UK
         uuid org_id FK
         text email "normalized"
-        text role "owner, admin, member"
+        text role "owner, admin, member, custom"
         text token_hash UK "SHA-256 of the token, NULL only for a draft"
         bool draft "an MCP suggestion a person must confirm"
         bool email_only "install's owner seat, claimed by a verified sign-in with its email"
@@ -509,6 +557,7 @@ erDiagram
         timestamptz revoked_at
         timestamptz created_at
         timestamptz updated_at
+        uuid role_id FK "set exactly when role is custom"
     }
     legal_documents {
         uuid id PK
@@ -576,6 +625,9 @@ Rules the diagram can't show. Names omit `{{.TablePrefix}}`.
 | Table                                                                   | Constraint / index                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Rule                                                                                                                                                                                  |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `orgs`                                                                  | `orgs_one_system` (unique, `WHERE is_system`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | at most one system org; it marks the instance as installed                                                                                                                            |
+| `plan_limits`                                                           | `PRIMARY KEY (plan, key)`, `value` check (`NULL` or `>= 0`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | one value per plan and key; `NULL` is unlimited                                                                                                                                       |
+| `limit_overrides`                                                       | `PRIMARY KEY (subject_kind, subject_id, key)`, `subject_kind IN ('user', 'org', 'project')`, `value` check (`NULL` or `>= 0`)                                                                                                                                                                                                                                                                                                                                                                                                                                                            | one override per subject and key; `NULL` is unlimited                                                                                                                                 |
+| `audit_events`                                                          | `actor_kind IN ('user', 'staff', 'api_key', 'system')`, `audit_events_org_time_idx (org_id, occurred_at DESC, public_id)`, triggers `audit_events_append_only` and `audit_events_no_truncate` (refuse `UPDATE`, `DELETE` and `TRUNCATE` for every role)                                                                                                                                                                                                                                                                                                                                  | an org's activity pages newest first by index; rows are never changed or removed, and stay after their org goes                                                                       |
 | `projects`                                                              | `UNIQUE (org_id, slug)`, `projects_org_id_id_key UNIQUE (org_id, id)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | slug unique per org; the pair is the target of org-scoped FKs                                                                                                                         |
 | `projects`                                                              | `projects_issuer_handle_key` (unique), `projects_issuer_handle_format`, `projects_primary_color_format`, `projects_terms_version_nonnegative`, `projects_environment_check` (checks)                                                                                                                                                                                                                                                                                                                                                                                                     | one issuer URL per handle across every org; the store turns the unique violation into `PRJ005`                                                                                        |
 | `api_keys`, `outbox_entries`, `webhook_endpoints`, `webhook_deliveries` | `<table>_org_project_fkey`: `(org_id, project_id) → projects (org_id, id)`, `ON DELETE CASCADE`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | a row's project always belongs to the row's org; a NULL `project_id` (org and personal keys) is allowed                                                                               |
@@ -590,11 +642,13 @@ Rules the diagram can't show. Names omit `{{.TablePrefix}}`.
 | `webhook_endpoints`                                                     | `webhook_endpoints_secondary_nonempty` (check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | the secondary secret is NULL or non-empty                                                                                                                                             |
 | `users`                                                                 | `users_email_normalized` (check), `email` unique                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | email is stored trimmed and lowercase                                                                                                                                                 |
 | `users`                                                                 | `users_idp_pair` (check), `users_idp_idx` (unique, `WHERE idp_issuer IS NOT NULL`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | issuer and subject are set together and identify one user                                                                                                                             |
-| `memberships`                                                           | `UNIQUE (org_id, user_id)`, role check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | one membership per person per org                                                                                                                                                     |
+| `memberships`                                                           | `UNIQUE (org_id, user_id)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | one membership per person per org                                                                                                                                                     |
 | `invites`                                                               | `invites_live_idx` (unique, `WHERE accepted_at IS NULL AND revoked_at IS NULL`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | one live invite per org and email; a re-invite updates that row                                                                                                                       |
 | `invites`                                                               | `invites_token_or_draft` (check), `token_hash` unique                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | every invite but a draft has a token; tokens are found by their hash                                                                                                                  |
 | `invites`                                                               | `email` check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | email is stored trimmed and lowercase                                                                                                                                                 |
 | `invites`                                                               | `invites_email_only_owner` (check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | only an owner invite with no inviter that is not a draft can be install's email-only seat                                                                                             |
+| `memberships`, `invites`                                                | `<table>_role_check` (`owner`, `admin`, `member`, `custom`), `<table>_role_custom` (check: `role = 'custom'` exactly when `role_id` is set), `<table>_role_fk` (`(org_id, role_id)` → `roles (org_id, id)`, no action), `<table>_role_idx` (`(org_id, role_id) WHERE role_id IS NOT NULL`)                                                                                                                                                                                                                                                                                               | a custom role always names a role of the same org; a held role cannot be deleted, while an org delete cascades through both                                                           |
+| `roles`                                                                 | `UNIQUE (org_id, id)`, `roles_org_name_idx` (unique `(org_id, lower(name))`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | the composite key the holders reference; one name per org, ignoring case                                                                                                              |
 | `legal_documents`                                                       | `legal_documents_slug_version_key` (unique)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | one snapshot per document version; built-in documents only (a custom terms or privacy URL keeps no history)                                                                           |
 | `terms_acceptances`                                                     | `terms_acceptances_user_idx`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | one person's acceptances, oldest first                                                                                                                                                |
 | `mail_queue`                                                            | `mail_queue_settled_erased`, `mail_queue_pending_payload` (checks)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | a pending row holds its payload; a sent or failed row holds none                                                                                                                      |
@@ -634,7 +688,8 @@ Rules the diagram can't show. Names omit `{{.TablePrefix}}`.
 ## Row level security
 
 Every org-owned table has `ENABLE` and `FORCE ROW LEVEL SECURITY` and one `FOR ALL` policy with `USING` and
-`WITH CHECK`, created in the table's own migration. Policies read the scope only through the helpers
+`WITH CHECK`, created in the table's own migration. `audit_events` has only
+`audit_events_read` (`FOR SELECT`) and `audit_events_append` (`FOR INSERT`), so no role updates or deletes a row. Policies read the scope only through the helpers
 `current_org_id()`, `current_project_id()` and `current_user_id()` in `002_orgs.sql`
 (`NULLIF(current_setting('app.current_…', true), '')::uuid`, so a missing scope means no rows, never a cast error).
 `tenant_policy_guard_test.go` fails on an inline `current_setting`, an org-owned table without its policy or a
@@ -651,26 +706,33 @@ project-owned table whose policy skips the project, and
 
 The `orgs` policy reads `memberships`, so `002_orgs.sql` only enables and forces row level security on `orgs`, and
 `007_memberships.sql` creates its policy. `users`, `sessions`, `password_resets`, `terms_acceptances`, `mail_queue`,
-`legal_documents` and `goose_db_version` have no org and no row level security.
+`legal_documents`, `plan_limits`, `limit_overrides` and `goose_db_version` have no org and no row level security.
 
 ## Lookup functions
 
-`027_tenant_lookups.sql` holds the `SECURITY DEFINER` functions for reads that must run before a tenant scope
+`027_tenant_lookups.sql` (and `038_limits.sql`, `040_admin_lookups.sql`, `042_project_lookup.sql` and `041_roles.sql`, which re-creates the two invite lookups with `role_id`) holds the `SECURITY DEFINER` functions for reads that must run before a tenant scope
 exists, or across every org. Each one runs as the owner with `search_path = <schema>, pg_catalog, pg_temp`,
 returns public columns only (never a hash), and is closed to `PUBLIC`; the service role gets `EXECUTE` through
 the owner's default privileges. `lookups_integration_test.go` checks all of this.
 
-| Function                                 | Returns                                                                | Used by                                                |
-| ---------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------ |
-| `list_org_ids()`                         | every org id and creation time                                         | the outbox dispatcher, which then runs each org scoped |
-| `resolve_system_org()`                   | the system org                                                         | sign-in refresh, install                               |
-| `resolve_org_by_slug(text)`              | one org                                                                | slug routes and the system slug check                  |
-| `resolve_org_by_public_id(text)`         | one org                                                                | public id resolution on every surface                  |
-| `list_orgs_for_user(uuid)`               | the orgs a person is a member of                                       | `ListOrgs` for a person                                |
-| `resolve_invite_by_token_hash(text)`     | one invite, without `token_hash`                                       | the invite landing page and join                       |
-| `resolve_api_key_by_secret_hash(bytea)`  | one API key and its projects, without the hash                         | API key authentication                                 |
-| `resolve_project_by_issuer_handle(text)` | one project's issuer: ids, handle, branding, terms and sign-in setting | issuer resolution before sign-in (discovery)           |
-| `issuer_handle_exists(text)`             | whether any org uses a handle                                          | the issuer handle availability check                   |
+| Function                                 | Returns                                                                                                                                  | Used by                                                                                               |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `list_org_ids()`                         | every org id and creation time                                                                                                           | the outbox dispatcher, which then runs each org scoped                                                |
+| `resolve_system_org()`                   | the system org                                                                                                                           | sign-in refresh, install                                                                              |
+| `resolve_org_by_slug(text)`              | one org                                                                                                                                  | slug routes and the system slug check                                                                 |
+| `resolve_org_by_public_id(text)`         | one org                                                                                                                                  | public id resolution on every surface                                                                 |
+| `list_orgs_for_user(uuid)`               | the orgs a person is a member of                                                                                                         | `ListOrgs` for a person                                                                               |
+| `resolve_invite_by_token_hash(text)`     | one invite with its `role_id`, without `token_hash`                                                                                      | the invite landing page and join                                                                      |
+| `resolve_api_key_by_secret_hash(bytea)`  | one API key and its projects, without the hash                                                                                           | API key authentication                                                                                |
+| `resolve_project_by_issuer_handle(text)` | one project's issuer: ids, handle, branding, terms and sign-in setting                                                                   | issuer resolution before sign-in (discovery)                                                          |
+| `resolve_project_by_public_id(text)`     | one project's id and slug, with its org's id and slug; no other column                                                                   | public id resolution on every surface, before reach is checked in the project's org                   |
+| `issuer_handle_exists(text)`             | whether any org uses a handle                                                                                                            | the issuer handle availability check                                                                  |
+| `count_orgs_created_by(uuid)`            | how many orgs a user created, the system org aside                                                                                       | the `user.orgs_created` limit at org create, before the new org's scope exists                        |
+| `list_memberships_of_user(uuid)`         | every org a user belongs to and the role held there; no other column                                                                     | the `user.orgs_joined` limit and the staff check on every join, whatever the transaction's user scope |
+| `admin_list_orgs()`                      | every org by public id: slug, name, plan, system flag, created time, member and project counts, the latest sign-in of its members        | the admin portal's organization list, read by staff across every tenant                               |
+| `admin_list_users()`                     | every user by public id: email, name, created, last sign-in and suspended times, org count, and staff (owner or admin of the system org) | the admin portal's user list, read by staff across every tenant                                       |
+| `resolve_invite_by_public_id(text)`      | one invite with its `role_id`, without `token_hash`                                                                                      | the invite landing page                                                                               |
+| `resolve_role_by_public_id(text)`        | the role id and its org; no other column                                                                                                 | `RoleService` and the member and invite handlers resolving a custom role id                           |
 
 ## External migrations
 

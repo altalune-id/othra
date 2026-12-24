@@ -11,6 +11,7 @@ import (
 	projectv1connect "github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
 	"github.com/altalune-id/othra/internal/kernel/authz"
 	"github.com/altalune-id/othra/internal/kernel/session"
+	"github.com/altalune-id/othra/internal/kernel/tenant"
 )
 
 // ProjectService implements project.v1.ProjectService; every id it takes and returns is a public id.
@@ -53,7 +54,7 @@ func (s *ProjectService) GetProject(
 	ctx context.Context,
 	req *connect.Request[projectv1.GetProjectRequest],
 ) (*connect.Response[projectv1.GetProjectResponse], error) {
-	p, err := s.reachable(ctx, req.Msg.GetId(), authz.ReachProject)
+	ctx, p, err := s.reachable(ctx, req.Msg.GetId(), authz.ReachProject)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +92,7 @@ func (s *ProjectService) UpdateProject(
 	ctx context.Context,
 	req *connect.Request[projectv1.UpdateProjectRequest],
 ) (*connect.Response[projectv1.UpdateProjectResponse], error) {
-	p, err := s.reachable(ctx, req.Msg.GetId(), authz.ReachWholeProject)
+	ctx, p, err := s.reachable(ctx, req.Msg.GetId(), authz.ReachWholeProject)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +112,7 @@ func (s *ProjectService) UpdateProjectIssuer(
 	ctx context.Context,
 	req *connect.Request[projectv1.UpdateProjectIssuerRequest],
 ) (*connect.Response[projectv1.UpdateProjectIssuerResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.UpdateIssuerHandle(ctx, p.ID, req.Msg.GetIssuerHandle())
 	})
 	if err != nil {
@@ -126,7 +127,7 @@ func (s *ProjectService) UpdateProjectBranding(
 	req *connect.Request[projectv1.UpdateProjectBrandingRequest],
 ) (*connect.Response[projectv1.UpdateProjectBrandingResponse], error) {
 	m := req.Msg
-	out, err := s.update(ctx, m.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, m.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.UpdateBranding(ctx, p.ID, m.GetDisplayName(), m.GetPrimaryColor(), m.GetSupportEmail())
 	})
 	if err != nil {
@@ -139,7 +140,7 @@ func (s *ProjectService) UpdateProjectBranding(
 func (s *ProjectService) UpdateProjectSignIn(
 	ctx context.Context, req *connect.Request[projectv1.UpdateProjectSignInRequest],
 ) (*connect.Response[projectv1.UpdateProjectSignInResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.SetSignInEmailLink(ctx, p.ID, req.Msg.GetEmailLink())
 	})
 	if err != nil {
@@ -152,7 +153,7 @@ func (s *ProjectService) UpdateProjectSignIn(
 func (s *ProjectService) UpdateProjectEnvironment(
 	ctx context.Context, req *connect.Request[projectv1.UpdateProjectEnvironmentRequest],
 ) (*connect.Response[projectv1.UpdateProjectEnvironmentResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.UpdateEnvironment(ctx, p.ID, environmentFromProto(req.Msg.GetEnvironment()))
 	})
 	if err != nil {
@@ -166,7 +167,7 @@ func (s *ProjectService) UpdateProjectTerms(
 	ctx context.Context,
 	req *connect.Request[projectv1.UpdateProjectTermsRequest],
 ) (*connect.Response[projectv1.UpdateProjectTermsResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.UpdateTerms(ctx, p.ID, req.Msg.GetTermsUrl(), req.Msg.GetPrivacyUrl())
 	})
 	if err != nil {
@@ -180,7 +181,7 @@ func (s *ProjectService) BumpTermsVersion(
 	ctx context.Context,
 	req *connect.Request[projectv1.BumpTermsVersionRequest],
 ) (*connect.Response[projectv1.BumpTermsVersionResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.BumpTermsVersion(ctx, p.ID)
 	})
 	if err != nil {
@@ -197,7 +198,7 @@ func (s *ProjectService) CreateProjectLogoUpload(
 	ctx context.Context,
 	req *connect.Request[projectv1.CreateProjectLogoUploadRequest],
 ) (*connect.Response[projectv1.CreateProjectLogoUploadResponse], error) {
-	p, err := s.reachable(ctx, req.Msg.GetId(), authz.ReachWholeProject)
+	ctx, p, err := s.reachable(ctx, req.Msg.GetId(), authz.ReachWholeProject)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +220,7 @@ func (s *ProjectService) CompleteProjectLogoUpload(
 	ctx context.Context,
 	req *connect.Request[projectv1.CompleteProjectLogoUploadRequest],
 ) (*connect.Response[projectv1.CompleteProjectLogoUploadResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.CompleteLogoUpload(ctx, p.ID, req.Msg.GetUploadId())
 	})
 	if err != nil {
@@ -233,7 +234,7 @@ func (s *ProjectService) DeleteProjectLogo(
 	ctx context.Context,
 	req *connect.Request[projectv1.DeleteProjectLogoRequest],
 ) (*connect.Response[projectv1.DeleteProjectLogoResponse], error) {
-	out, err := s.update(ctx, req.Msg.GetId(), func(p *Project) (*Project, error) {
+	out, err := s.update(ctx, req.Msg.GetId(), func(ctx context.Context, p *Project) (*Project, error) {
 		return s.projects.DeleteLogo(ctx, p.ID)
 	})
 	if err != nil {
@@ -253,7 +254,7 @@ func (s *ProjectService) CheckIssuerHandle(
 	}
 	var current *Project
 	if id := req.Msg.GetProjectId(); id != "" {
-		if current, err = s.reachable(ctx, id, authz.ReachWholeProject); err != nil {
+		if ctx, current, err = s.reachable(ctx, id, authz.ReachWholeProject); err != nil {
 			return nil, err
 		}
 		if current.OrgID != orgID {
@@ -267,12 +268,14 @@ func (s *ProjectService) CheckIssuerHandle(
 	return connect.NewResponse(&projectv1.CheckIssuerHandleResponse{Available: reason == HandleOK, Reason: reason}), nil
 }
 
-func (s *ProjectService) update(ctx context.Context, publicID string, apply func(*Project) (*Project, error)) (*projectv1.Project, error) {
-	p, err := s.reachable(ctx, publicID, authz.ReachWholeProject)
+func (s *ProjectService) update(
+	ctx context.Context, publicID string, apply func(context.Context, *Project) (*Project, error),
+) (*projectv1.Project, error) {
+	ctx, p, err := s.reachable(ctx, publicID, authz.ReachWholeProject)
 	if err != nil {
 		return nil, err
 	}
-	if p, err = apply(p); err != nil {
+	if p, err = apply(ctx, p); err != nil {
 		return nil, err
 	}
 	return s.toProto(ctx, p)
@@ -316,23 +319,23 @@ func (s *ProjectService) listableOrg(ctx context.Context, publicID string) (uuid
 	return id, true, nil
 }
 
-// SECURITY: an unknown project and a project out of reach answer the same not-found.
+// SECURITY: an unknown project and a project out of reach answer the same not-found; the ctx it returns is scoped to the project's org.
 func (s *ProjectService) reachable(
 	ctx context.Context,
 	publicID string,
 	reach func(ctx context.Context, orgID, projectID uuid.UUID) bool,
-) (*Project, error) {
+) (context.Context, *Project, error) {
 	p, err := s.projects.ByPublicID(ctx, publicID)
 	if IsNotFoundError(err) {
-		return nil, &NotFoundError{}
+		return ctx, nil, &NotFoundError{}
 	}
 	if err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
 	if !reach(ctx, p.OrgID, p.ID) {
-		return nil, &NotFoundError{}
+		return ctx, nil, &NotFoundError{}
 	}
-	return p, nil
+	return tenant.WithOrg(ctx, p.OrgID), p, nil
 }
 
 func (s *ProjectService) toProto(ctx context.Context, p *Project) (*projectv1.Project, error) {

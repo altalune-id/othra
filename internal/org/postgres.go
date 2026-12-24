@@ -18,6 +18,7 @@ type postgresStore struct {
 	resolveSystemOrgStmt string
 	listForUserStmt      string
 	listIDsStmt          string
+	countCreatedByStmt   string
 }
 
 // NewStore builds the Postgres store over pool.
@@ -33,7 +34,8 @@ func NewStore(pool db.Pool, schema, tablePrefix string) *postgresStore {
 		resolveByPublicStmt:  orgFuncSelect + fn + "resolve_org_by_public_id(#publicID) AS o",
 		resolveSystemOrgStmt: orgFuncSelect + fn + "resolve_system_org() AS o",
 		// NOTE: a SELECT without ORDER BY has no guaranteed row order, whatever ordering the wrapper body carries.
-		listForUserStmt: orgFuncSelect + fn + "list_orgs_for_user(#userID) AS o ORDER BY o.created_at ASC, o.id ASC",
-		listIDsStmt:     `SELECT o.id AS "orgs.id" FROM ` + fn + "list_org_ids() AS o ORDER BY o.created_at ASC, o.id ASC",
+		listForUserStmt:    orgFuncSelect + fn + "list_orgs_for_user(#userID) AS o ORDER BY o.created_at ASC, o.id ASC",
+		listIDsStmt:        `SELECT o.id AS "orgs.id" FROM ` + fn + "list_org_ids() AS o ORDER BY o.created_at ASC, o.id ASC",
+		countCreatedByStmt: `SELECT ` + fn + `count_orgs_created_by(#user) AS "count"`,
 	}
 }

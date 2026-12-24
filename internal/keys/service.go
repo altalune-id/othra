@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
 	"github.com/altalune-id/othra/nanoid"
@@ -51,6 +53,7 @@ type Service struct {
 	generate   func(bits int) (*rsa.PrivateKey, error)
 	onChange   func(projectID uuid.UUID)
 	log        *slog.Logger
+	auditor    Auditor
 
 	mu    sync.Mutex
 	cache map[uuid.UUID]*cached
@@ -97,6 +100,12 @@ func scope(ctx context.Context, orgID, projectID uuid.UUID) context.Context {
 	return tenant.WithProject(tenant.WithOrg(ctx, orgID), projectID)
 }
 
+// WithAuditor sets where admin changes are recorded.
+func (s *Service) WithAuditor(a Auditor) *Service {
+	s.auditor = a
+	return s
+}
+
 // Generate gives a new project its first, active key; it joins the caller's unit of work.
 func (s *Service) Generate(ctx context.Context, orgID, projectID uuid.UUID) (*Key, error) {
 	ctx = scope(ctx, orgID, projectID)
@@ -127,7 +136,10 @@ func (s *Service) Rotate(ctx context.Context, orgID, projectID uuid.UUID, immedi
 			return &RotationPendingError{ProjectID: projectID.String()}
 		case next != nil:
 			out = next
-			return s.promote(ctx, next, active, now)
+			if err := s.promote(ctx, next, active, now); err != nil {
+				return err
+			}
+			return s.record(ctx, out, immediate)
 		}
 		k, sealed, err := s.newKey(orgID, projectID)
 		if err != nil {
@@ -136,7 +148,10 @@ func (s *Service) Rotate(ctx context.Context, orgID, projectID uuid.UUID, immedi
 		if active == nil {
 			k.Activate(now)
 			out = k
-			return s.store.Insert(ctx, k, sealed)
+			if err := s.store.Insert(ctx, k, sealed); err != nil {
+				return err
+			}
+			return s.record(ctx, out, immediate)
 		}
 		activates := now.Add(s.cfg.PrePublish)
 		k.Status, k.ActivatesAt = StatusNext, &activates
@@ -148,9 +163,11 @@ func (s *Service) Rotate(ctx context.Context, orgID, projectID uuid.UUID, immedi
 		}
 		out = k
 		if immediate {
-			return s.promote(ctx, k, active, now)
+			if err := s.promote(ctx, k, active, now); err != nil {
+				return err
+			}
 		}
-		return nil
+		return s.record(ctx, out, immediate)
 	})
 	if err != nil {
 		return nil, s.errOrReport(ctx, "keys: rotate", err)
@@ -376,6 +393,16 @@ func (s *Service) changed(projectID uuid.UUID) {
 	if s.onChange != nil {
 		s.onChange(projectID)
 	}
+}
+
+func (s *Service) record(ctx context.Context, k *Key, immediate bool) error {
+	if s.auditor == nil {
+		return nil
+	}
+	return s.auditor.Record(ctx, audit.Event{
+		OrgID: k.OrgID, ProjectID: k.ProjectID, Action: "signing_key.rotated", TargetKind: "signing_key", TargetID: k.PublicID,
+		Detail: map[string]string{"kid": k.KID, "immediate": strconv.FormatBool(immediate)},
+	})
 }
 
 func (s *Service) errOrReport(ctx context.Context, message string, err error) error {

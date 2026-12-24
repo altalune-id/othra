@@ -11,7 +11,7 @@ const route = useRoute();
 
 const inAccount = computed(() => route.path.startsWith('/account'));
 const pageError = useError();
-const hasNav = computed(() => (!!route.params.org || inAccount.value) && !pageError.value);
+const hasNav = computed(() => (!!route.params.org || inAccount.value || route.path.startsWith('/admin')) && !pageError.value);
 
 const auth = useAuthStore();
 const { apiUrl } = useRuntimeConfig().public;

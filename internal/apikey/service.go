@@ -8,9 +8,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/altalune-id/othra/apperror"
+	"github.com/altalune-id/othra/internal/kernel/audit"
 	"github.com/altalune-id/othra/internal/kernel/authz"
+	"github.com/altalune-id/othra/internal/kernel/db"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
-	"github.com/altalune-id/othra/internal/org/member"
 	"github.com/altalune-id/othra/scope"
 )
 
@@ -23,6 +24,8 @@ type Service struct {
 	projects     Projects
 	owners       OwnerRoles
 	personalKeys bool
+	auditor      Auditor
+	uow          db.Transactor
 	unexpected   apperror.UnexpectedFunc
 	now          func() time.Time
 }
@@ -37,6 +40,12 @@ func NewService(store Store, scheme Scheme, projects Projects, owners OwnerRoles
 		unexpected: unexpected,
 		now:        func() time.Time { return time.Now().UTC() },
 	}
+}
+
+// WithAuditor records every key created or revoked, each with its change in one unit of work on uow.
+func (s *Service) WithAuditor(a Auditor, uow db.Transactor) *Service {
+	s.auditor, s.uow = a, uow
+	return s
 }
 
 // WithPersonalKeys turns personal keys on or off; they are off by default.
@@ -85,7 +94,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*APIKey, strin
 			return nil, "", err
 		}
 		k.CreatedBy = req.CreatedBy
-		err = s.store.Save(ctx, k)
+		err = s.saveAudited(ctx, k, "apikey.created")
 		if IsHintTakenError(err) {
 			continue
 		}
@@ -143,14 +152,13 @@ func (s *Service) requirePersonalAllowed(ownerID uuid.UUID) error {
 
 // SECURITY: no person can mint a key, of any kind, holding a scope their role does not grant.
 func (s *Service) requireWithinRole(ctx context.Context, orgID, userID uuid.UUID, scopes []string) error {
-	role, ok, err := s.owners.Role(ctx, orgID, userID)
+	granted, ok, err := s.owners.Permissions(ctx, orgID, userID)
 	if err != nil {
 		return s.errOrReport(ctx, "apikey: creator role", err)
 	}
 	if !ok {
 		return &ScopeExceedsRoleError{}
 	}
-	granted := member.BuiltinPermissions(role)
 	for _, sc := range scopes {
 		if !scope.Grants(granted, sc) {
 			return &ScopeExceedsRoleError{Scope: sc}
@@ -213,7 +221,7 @@ func (s *Service) revoke(ctx context.Context, orgID uuid.UUID, k *APIKey, viewer
 		return &authz.ForbiddenError{Permission: scope.ApikeyWrite}
 	}
 	k.Revoke(s.now())
-	if err := s.store.Save(ctx, k); err != nil {
+	if err := s.saveAudited(ctx, k, "apikey.revoked"); err != nil {
 		return s.errOrReport(ctx, "apikey: revoke", err)
 	}
 	return nil
@@ -244,7 +252,7 @@ func (s *Service) RevokeOwnByHint(ctx context.Context, orgID uuid.UUID, hint str
 
 // IsMember reports whether userID belongs to orgID.
 func (s *Service) IsMember(ctx context.Context, orgID, userID uuid.UUID) (bool, error) {
-	_, ok, err := s.owners.Role(ctx, orgID, userID)
+	_, ok, err := s.owners.Permissions(ctx, orgID, userID)
 	return ok, err
 }
 
@@ -260,6 +268,21 @@ func (s *Service) RevokePersonalOf(ctx context.Context, orgID, userID uuid.UUID)
 		return 0, s.errOrReport(ctx, "apikey: revoke personal keys", err)
 	}
 	return n, nil
+}
+
+func (s *Service) saveAudited(ctx context.Context, k *APIKey, action string) error {
+	if s.auditor == nil {
+		return s.store.Save(ctx, k)
+	}
+	return s.uow.RunInTx(ctx, func(ctx context.Context) error {
+		if err := s.store.Save(ctx, k); err != nil {
+			return err
+		}
+		return s.auditor.Record(ctx, audit.Event{
+			OrgID: k.OrgID, ProjectID: k.ProjectID, Action: action, TargetKind: "api_key", TargetID: k.SecretHint,
+			Detail: map[string]string{"name": k.Name, "kind": string(k.Kind)},
+		})
+	})
 }
 
 func visibleTo(k *APIKey, viewer uuid.UUID) bool {

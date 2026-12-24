@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -261,7 +262,6 @@ func TestService_Identities(t *testing.T) {
 	linked, err := svc.LinkIDP(ctx, u.ID, "othra:system", "sub-2")
 	require.NoError(t, err)
 	assert.False(t, linked)
-	require.NoError(t, svc.Lock(ctx, u.ID))
 	_, err = svc.CreateLinked(ctx, "not an email", "", "othra:system", "sub-3")
 	assert.Error(t, err)
 
@@ -270,7 +270,30 @@ func TestService_Identities(t *testing.T) {
 	assert.Error(t, err)
 	_, err = svc.LinkIDP(ctx, u.ID, "othra:system", "sub-1")
 	assert.Error(t, err)
-	assert.Error(t, svc.Lock(ctx, u.ID))
 	_, err = svc.CreateLinked(ctx, "bea@shop.test", "Bea", "othra:system", "sub-4")
 	assert.Error(t, err)
+}
+
+func TestService_SuspendAndUnsuspend(t *testing.T) {
+	store := fakes.NewUserStore()
+	svc := newService(store)
+	ctx := context.Background()
+	u, err := svc.Create(ctx, user.CreateRequest{Email: "ada@example.com", Password: "correct horse battery"})
+	require.NoError(t, err)
+
+	at := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
+	require.NoError(t, svc.Suspend(ctx, u.ID, at))
+	got, err := svc.ByID(ctx, u.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.SuspendedAt)
+	assert.True(t, at.Equal(*got.SuspendedAt))
+	assert.True(t, got.Suspended())
+
+	require.NoError(t, svc.Unsuspend(ctx, u.ID))
+	got, err = svc.ByID(ctx, u.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.SuspendedAt)
+	assert.False(t, got.Suspended())
+
+	assert.True(t, user.IsNotFoundError(svc.Suspend(ctx, uuid.New(), at)))
 }

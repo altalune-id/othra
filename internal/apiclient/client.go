@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	adminv1connect "github.com/altalune-id/othra/gen/go/admin/v1/adminv1connect"
 	apikeyv1connect "github.com/altalune-id/othra/gen/go/apikey/v1/apikeyv1connect"
 	authv1connect "github.com/altalune-id/othra/gen/go/auth/v1/authv1connect"
 	clientv1connect "github.com/altalune-id/othra/gen/go/client/v1/clientv1connect"
@@ -17,6 +18,7 @@ import (
 	orgv1connect "github.com/altalune-id/othra/gen/go/org/v1/orgv1connect"
 	projectv1connect "github.com/altalune-id/othra/gen/go/project/v1/projectv1connect"
 	resourceserverv1connect "github.com/altalune-id/othra/gen/go/resourceserver/v1/resourceserverv1connect"
+	rolev1connect "github.com/altalune-id/othra/gen/go/role/v1/rolev1connect"
 	webhookv1connect "github.com/altalune-id/othra/gen/go/webhook/v1/webhookv1connect"
 	"github.com/altalune-id/othra/httpclient"
 	"github.com/altalune-id/othra/internal/kernel/session"
@@ -39,11 +41,13 @@ type Client struct {
 	Webhooks webhookv1connect.WebhookServiceClient
 	Auth     authv1connect.AuthServiceClient
 	Members  memberv1connect.MemberServiceClient
+	Roles    rolev1connect.RoleServiceClient
 	Invites  invitev1connect.InviteServiceClient
 	Keys     keysv1connect.SigningKeyServiceClient
 	Clients  clientv1connect.ClientServiceClient
 
 	ResourceServers resourceserverv1connect.ResourceServerServiceClient
+	Admin           adminv1connect.AdminServiceClient
 }
 
 // New points every client at baseURL+"/api"; a token becomes the Bearer header, else a session becomes the cookie.
@@ -61,11 +65,13 @@ func New(baseURL string, cred Credential) *Client {
 		Webhooks: webhookv1connect.NewWebhookServiceClient(httpClient, base, opts...),
 		Auth:     authv1connect.NewAuthServiceClient(httpClient, base, opts...),
 		Members:  memberv1connect.NewMemberServiceClient(httpClient, base, opts...),
+		Roles:    rolev1connect.NewRoleServiceClient(httpClient, base, opts...),
 		Invites:  invitev1connect.NewInviteServiceClient(httpClient, base, opts...),
 		Keys:     keysv1connect.NewSigningKeyServiceClient(httpClient, base, opts...),
 		Clients:  clientv1connect.NewClientServiceClient(httpClient, base, opts...),
 
 		ResourceServers: resourceserverv1connect.NewResourceServerServiceClient(httpClient, base, opts...),
+		Admin:           adminv1connect.NewAdminServiceClient(httpClient, base, opts...),
 	}
 }
 
