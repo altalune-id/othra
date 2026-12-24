@@ -35,11 +35,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release/unpublished.sh "$TAG"
-      - name: Find where the tag stands among the releases
+      - name: Find where the tag stands, stamp the release files
         id: line
         run: |
           set -o pipefail
           git tag -l 'v*.*.*' | scripts/release/line.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
+          scripts/release/assets.sh "$TAG"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

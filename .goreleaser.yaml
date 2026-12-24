@@ -44,6 +44,11 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: ./compose.yaml
+    - glob: ./bin/release/compose.env.example
+    - glob: ./bin/release/othra-db.tar.gz
+    - glob: ./docs/install-with-ai.md
 
 sboms:
   - artifacts: archive
@@ -117,3 +122,8 @@ release:
   mode: keep-existing
   prerelease: auto
   make_latest: '{{ envOrDefault "NEWEST_LINE" "true" }}'
+  extra_files:
+    - glob: ./compose.yaml
+    - glob: ./bin/release/compose.env.example
+    - glob: ./bin/release/othra-db.tar.gz
+    - glob: ./docs/install-with-ai.md
