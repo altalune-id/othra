@@ -36,3 +36,10 @@ func TestNewUser_NameLength(t *testing.T) {
 func TestHasPassword(t *testing.T) {
 	assert.True(t, (&User{PasswordHash: "$argon2id$x"}).HasPassword())
 }
+
+// SECURITY: Unicode case folding maps "\u017f" to "s"; two mailboxes must not match through it.
+func TestSameEmail(t *testing.T) {
+	assert.True(t, SameEmail("Sam@X.io ", "sam@x.io"))
+	assert.False(t, SameEmail("\u017fam@x.io", "sam@x.io"))
+	assert.False(t, SameEmail("", ""))
+}

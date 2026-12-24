@@ -622,39 +622,39 @@ func (r *recordedMyInvites) Accept(_ context.Context, publicID string, _ uuid.UU
 	return uuid.Nil, nil
 }
 
-func TestListMyInvites_UsesTheStoredEmail(t *testing.T) {
-	f := newFixture(t, BasicCredentials{})
-	u := f.addUser(t, "ada@example.com", false)
-	u.IDPIssuer = ConsoleIssuer
-	f.myInvites.list = []PendingInvite{{ID: "inviteOnePublicId0001"}}
-	ctx := session.PrincipalInto(context.Background(), session.Principal{UserID: u.ID, Email: "ADA@Example.com", Source: session.SourceOIDC})
+// SECURITY: only the email this very sign-in verified matches invites; a stored email may have passed to someone else.
+func TestMyInvites_MatchOnlyTheVerifiedEmail(t *testing.T) {
+	const inviteID = "inviteOnePublicId0001"
+	for name, tc := range map[string]struct {
+		verified string
+		ok       bool
+	}{
+		"this sign-in's email":         {"ada@example.com", true},
+		"spelled another way":          {"ADA@Example.com", true},
+		"changed at the upstream IdP":  {"ada@new.example.com", false},
+		"a session with none recorded": {"", false},
+		"a folding look-alike":         {"ada@example.com\u017f", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, BasicCredentials{})
+			u := f.addUser(t, "ada@example.com", true)
+			u.IDPIssuer = ConsoleIssuer
+			f.myInvites.list = []PendingInvite{{ID: inviteID}}
 
-	got, err := f.svc.ListMyInvites(ctx, u.ID)
-	require.NoError(t, err)
-	assert.Equal(t, f.myInvites.list, got)
-	assert.Equal(t, "ada@example.com", f.myInvites.email)
-}
-
-// SECURITY: an account whose email no console sign-in proved neither sees nor accepts invites for that email.
-func TestMyInvites_AnUnprovenEmailMatchesNothing(t *testing.T) {
-	for _, issuer := range []string{"", "https://idp.example.com"} {
-		f := newFixture(t, BasicCredentials{})
-		u := f.addUser(t, "ada@example.com", true)
-		u.IDPIssuer = issuer
-		f.myInvites.list = []PendingInvite{{ID: "inviteOnePublicId0001"}}
-
-		got, err := f.svc.ListMyInvites(t.Context(), u.ID)
-		require.NoError(t, err)
-		assert.Empty(t, got)
-		assert.Empty(t, f.myInvites.email, "no lookup for an unproven email")
-
-		_, err = f.svc.AcceptMyInvite(t.Context(), u.ID, "inviteOnePublicId0001")
-		assert.True(t, authz.IsForbiddenError(err), "got %v", err)
-		assert.Empty(t, f.myInvites.accepted)
-
-		u.IDPIssuer = ConsoleIssuer
-		_, err = f.svc.AcceptMyInvite(t.Context(), u.ID, "inviteOnePublicId0001")
-		require.NoError(t, err)
-		assert.Equal(t, "inviteOnePublicId0001", f.myInvites.accepted)
+			got, err := f.svc.ListMyInvites(t.Context(), u.ID, tc.verified)
+			require.NoError(t, err)
+			_, err = f.svc.AcceptMyInvite(t.Context(), u.ID, tc.verified, inviteID)
+			if tc.ok {
+				require.NoError(t, err)
+				assert.Equal(t, f.myInvites.list, got)
+				assert.Equal(t, "ada@example.com", f.myInvites.email)
+				assert.Equal(t, inviteID, f.myInvites.accepted)
+				return
+			}
+			assert.True(t, authz.IsForbiddenError(err), "got %v", err)
+			assert.Empty(t, got)
+			assert.Empty(t, f.myInvites.email, "no lookup")
+			assert.Empty(t, f.myInvites.accepted)
+		})
 	}
 }

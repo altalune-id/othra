@@ -15,7 +15,7 @@ const orgs = useOrgsStore();
 const auth = useAuthStore();
 const { resolve } = useLanding();
 const { name, slug, busy, error, fieldErrors, submit } = useOnboarding();
-const { items, loading: invitesLoading, error: invitesError, accepting, acceptError, load: loadInvites, leaveIfEmpty, accept, roleLabel } = useMyInvites();
+const { items, loading: invitesLoading, error: invitesError, accepting, acceptError, landingError, load: loadInvites, leaveIfEmpty, accept, land, roleLabel } = useMyInvites();
 const { date } = useDates();
 
 async function showInvites() {
@@ -48,6 +48,7 @@ useHead({ title: () => `${t('onboarding.title')} · Othra` });
 <template>
   <div class="mx-auto w-full max-w-lg px-4 py-8 sm:px-6 sm:py-16">
     <LoadError v-if="orgs.error" :error="orgs.error" :busy="orgs.loading" :retry-label="t('common.retry')" @retry="retry()" />
+    <LoadError v-else-if="landingError" :error="landingError" :retry-label="t('common.retry')" @retry="land()" />
     <div v-else class="flex flex-col gap-6">
       <LoadError v-if="invitesError" :error="invitesError" :busy="invitesLoading" :retry-label="t('common.retry')" @retry="showInvites()" />
       <section v-if="items.length > 0" aria-labelledby="invites-title" class="flex flex-col gap-4 rounded-box border border-base-300 bg-base-100 p-6">

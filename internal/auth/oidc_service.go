@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"strings"
 
 	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/kernel/tenant"
@@ -45,7 +44,12 @@ func (s *Service) LoginOIDC(ctx context.Context, in OIDCSignIn) (session.Princip
 			return session.Principal{}, &NoConsoleAccountError{Reason: NoConsoleRemoved}
 		}
 	}
+	verified, err := user.NormalizeEmail(in.Email)
+	if err != nil {
+		return session.Principal{}, err
+	}
 	p := principalOf(u, s.now())
+	p.VerifiedEmail = verified
 	p.Source, p.IDPIssuer, p.IDPSubject, p.IDToken = session.SourceOIDC, ConsoleIssuer, in.Subject, in.IDToken
 	return s.signedIn(ctx, p)
 }
@@ -111,7 +115,7 @@ func (s *Service) InviteMismatch(ctx context.Context, invite, email string) (boo
 	if err != nil || seat == nil {
 		return false, err
 	}
-	return !strings.EqualFold(seat.Email, email), nil
+	return !user.SameEmail(seat.Email, email), nil
 }
 
 // NOTE: the invite the sign-in started from, else the system org's email-only owner seat; only one for this very email counts.
@@ -127,7 +131,7 @@ func (s *Service) seat(ctx context.Context, in OIDCSignIn) (*Seat, error) {
 		}
 		seat, err = s.deps.Invites.OwnerSeat(ctx, sys.ID, in.Email)
 	}
-	if err != nil || seat == nil || !strings.EqualFold(seat.Email, in.Email) {
+	if err != nil || seat == nil || !user.SameEmail(seat.Email, in.Email) {
 		return nil, err
 	}
 	return seat, nil

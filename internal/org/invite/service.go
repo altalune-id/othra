@@ -441,7 +441,7 @@ func (s *Service) accept(ctx context.Context, inviteID, userID uuid.UUID) (Outco
 	if err != nil {
 		return 0, err
 	}
-	if !strings.EqualFold(email, cur.Email) {
+	if !user.SameEmail(email, cur.Email) {
 		return 0, &EmailMismatchError{}
 	}
 	inv, err := s.store.MarkAccepted(ctx, inviteID, userID, s.now())

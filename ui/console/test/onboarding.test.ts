@@ -120,6 +120,20 @@ describe('onboarding with invites', () => {
     expect(navigateTo).not.toHaveBeenCalled();
   });
 
+  it('offers to open the joined org again, not to accept again, when only the landing failed', async () => {
+    const { auth } = setupInvited(true);
+    auth.setActiveOrg.mockRejectedValueOnce(new Error('down'));
+    const w = await mountPage(Onboarding);
+    await w.findAll('li button')[0]!.trigger('click');
+    await vi.waitFor(() => expect(w.text()).toContain('error.open_joined_org'));
+    expect(w.text()).not.toContain('error.accept_invite');
+    expect(w.findAll('li').length).toBe(0);
+    expect(w.find('form').exists()).toBe(false);
+    await w.findAll('button').find(b => b.text() === 'common.retry')!.trigger('click');
+    await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledWith(`/o/${org.slug}/projects/default`, { replace: true }));
+    expect(auth.acceptMyInvite).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves for the org list, with fresh counts, when the last invite is gone', async () => {
     setKnownKeys('apperror.INV001');
     const { auth } = setupInvited(false);

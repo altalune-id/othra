@@ -65,6 +65,38 @@ describe('useMyInvites', () => {
     expect(accepting.value).toBe('');
   });
 
+  it('keeps a done accept apart from a failed landing, and retries only the landing', async () => {
+    const setActiveOrg = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({});
+    setClient('$authClient', {
+      whoami: vi.fn().mockResolvedValue({ source: 'oidc', userId: 'u1', orgCreation: true }),
+      setActiveOrg,
+      listMyInvites,
+      acceptMyInvite,
+    });
+    const { accept, acceptError, landingError, items, load, land } = useMyInvites();
+    await load();
+    await accept(invite.id);
+    expect(acceptError.value).toBeNull();
+    expect(landingError.value?.message).toBe('error.open_joined_org');
+    expect(items.value).toEqual([]);
+    expect(navigateTo).not.toHaveBeenCalled();
+    await land();
+    expect(landingError.value).toBeNull();
+    expect(navigateTo).toHaveBeenCalledWith('/o/acme/projects/default', { replace: true });
+    expect(acceptMyInvite).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the accepted invite when the organizations fail to load', async () => {
+    setClient('$orgClient', { listOrgs: vi.fn().mockRejectedValue(new Error('down')) });
+    const { accept, acceptError, items, load } = useMyInvites();
+    await load();
+    await accept(invite.id);
+    expect(useOrgsStore().error).not.toBeNull();
+    expect(acceptError.value).toBeNull();
+    expect(items.value).toEqual([]);
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
   it('ignores a second accept while one runs', async () => {
     const gate = deferred<{ org: typeof org }>();
     acceptMyInvite.mockReturnValue(gate.promise);

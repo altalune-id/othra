@@ -31,24 +31,25 @@ type recordedProfiles struct {
 
 	invites       []PendingInvite
 	listedFor     []uuid.UUID
+	verified      string
 	acceptedBy    uuid.UUID
 	acceptedID    string
 	acceptedOrgID uuid.UUID
 }
 
-func (r *recordedProfiles) ListMyInvites(_ context.Context, userID uuid.UUID) ([]PendingInvite, error) {
-	r.listedFor = append(r.listedFor, userID)
+func (r *recordedProfiles) ListMyInvites(_ context.Context, userID uuid.UUID, verifiedEmail string) ([]PendingInvite, error) {
+	r.listedFor, r.verified = append(r.listedFor, userID), verifiedEmail
 	if r.err != nil {
 		return nil, r.err
 	}
 	return r.invites, nil
 }
 
-func (r *recordedProfiles) AcceptMyInvite(_ context.Context, userID uuid.UUID, publicID string) (uuid.UUID, error) {
+func (r *recordedProfiles) AcceptMyInvite(_ context.Context, userID uuid.UUID, verifiedEmail, publicID string) (uuid.UUID, error) {
 	if r.err != nil {
 		return uuid.Nil, r.err
 	}
-	r.acceptedBy, r.acceptedID = userID, publicID
+	r.acceptedBy, r.acceptedID, r.verified = userID, publicID, verifiedEmail
 	return r.acceptedOrgID, nil
 }
 
@@ -179,7 +180,7 @@ func TestCreateOwnOrg(t *testing.T) {
 	ada := uuid.New()
 	rec := &recordedProfiles{}
 	s := NewControlPlane(orgByID{}, projectByID{}, userByID{}, rec)
-	resp, err := s.CreateOwnOrg(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC}, "sid-1"),
+	resp, err := s.CreateOwnOrg(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC, VerifiedEmail: "ada@example.com"}, "sid-1"),
 		connect.NewRequest(&authv1.CreateOwnOrgRequest{Name: "Ana Org", Slug: "ana-org"}))
 	require.NoError(t, err)
 	assert.Equal(t, "ana-org", resp.Msg.GetOrg().GetSlug())
@@ -191,7 +192,7 @@ func TestCreateOwnOrg(t *testing.T) {
 	assert.True(t, authz.IsForbiddenError(err), "a key never owns an org")
 
 	rec.err = &limits.ReachedError{Key: limits.UserOrgsCreated, Max: 1}
-	_, err = s.CreateOwnOrg(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC}, "sid-1"),
+	_, err = s.CreateOwnOrg(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC, VerifiedEmail: "ada@example.com"}, "sid-1"),
 		connect.NewRequest(&authv1.CreateOwnOrgRequest{Name: "Second"}))
 	assert.True(t, limits.IsReachedError(err))
 }
@@ -205,7 +206,7 @@ func TestListMyInvites(t *testing.T) {
 	}}}
 	s := NewControlPlane(orgByID{}, projectByID{}, userByID{}, rec)
 
-	got, err := s.ListMyInvites(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC}, "sid-1"),
+	got, err := s.ListMyInvites(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC, VerifiedEmail: "ada@example.com"}, "sid-1"),
 		connect.NewRequest(&authv1.ListMyInvitesRequest{}))
 	require.NoError(t, err)
 	require.Len(t, got.Msg.GetInvites(), 1)
@@ -218,6 +219,7 @@ func TestListMyInvites(t *testing.T) {
 	assert.Equal(t, "Ivan", inv.GetInviterName())
 	assert.True(t, exp.Equal(inv.GetExpiresAt().AsTime()))
 	assert.Equal(t, []uuid.UUID{ada}, rec.listedFor)
+	assert.Equal(t, "ada@example.com", rec.verified)
 
 	rec.listedFor, rec.invites = nil, nil
 	got, err = s.ListMyInvites(profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC}, ""),
@@ -240,13 +242,14 @@ func TestAcceptMyInvite(t *testing.T) {
 	acme := &org.Org{ID: uuid.New(), PublicID: "acmeOrgPublicId000001", Slug: "acme", Name: "Acme"}
 	rec := &recordedProfiles{acceptedOrgID: acme.ID}
 	s := NewControlPlane(orgByID{acme.ID: acme}, projectByID{}, userByID{}, rec)
-	ctx := profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC}, "sid-1")
+	ctx := profileCtx(session.Principal{UserID: ada, Source: session.SourceOIDC, VerifiedEmail: "ada@example.com"}, "sid-1")
 
 	got, err := s.AcceptMyInvite(ctx, connect.NewRequest(&authv1.AcceptMyInviteRequest{InviteId: "inviteOnePublicId0001"}))
 	require.NoError(t, err)
 	assert.Equal(t, "acmeOrgPublicId000001", got.Msg.GetOrg().GetId())
 	assert.Equal(t, "acme", got.Msg.GetOrg().GetSlug())
 	assert.Equal(t, ada, rec.acceptedBy)
+	assert.Equal(t, "ada@example.com", rec.verified)
 	assert.Equal(t, "inviteOnePublicId0001", rec.acceptedID)
 
 	rec.acceptedBy = uuid.Nil

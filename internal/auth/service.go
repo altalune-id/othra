@@ -256,32 +256,29 @@ func (s *Service) CreateOwnOrg(ctx context.Context, userID uuid.UUID, name, slug
 	return s.deps.OrgCreator.Create(ctx, org.CreateRequest{Slug: slug, Name: name, CreatedBy: userID})
 }
 
-// ListMyInvites returns the live invites addressed to userID's email, oldest first; none unless a console sign-in proved that email.
-func (s *Service) ListMyInvites(ctx context.Context, userID uuid.UUID) ([]PendingInvite, error) {
+// ListMyInvites returns the live invites addressed to userID's email, oldest first; none unless verifiedEmail is that email.
+func (s *Service) ListMyInvites(ctx context.Context, userID uuid.UUID, verifiedEmail string) ([]PendingInvite, error) {
 	u, err := s.deps.Profiles.ByID(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	if !emailProven(u) {
+	if !user.SameEmail(u.Email, verifiedEmail) {
 		return nil, nil
 	}
 	return s.deps.MyInvites.ForEmail(ctx, u.Email)
 }
 
-// AcceptMyInvite accepts the invite with publicID for userID and returns the id of the org it joins.
-func (s *Service) AcceptMyInvite(ctx context.Context, userID uuid.UUID, publicID string) (uuid.UUID, error) {
+// AcceptMyInvite accepts the invite with publicID for userID, whose email must be verifiedEmail, and returns the org it joins.
+func (s *Service) AcceptMyInvite(ctx context.Context, userID uuid.UUID, verifiedEmail, publicID string) (uuid.UUID, error) {
 	u, err := s.deps.Profiles.ByID(ctx, userID)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if !emailProven(u) {
+	if !user.SameEmail(u.Email, verifiedEmail) {
 		return uuid.Nil, &authz.ForbiddenError{}
 	}
 	return s.deps.MyInvites.Accept(ctx, publicID, userID)
 }
-
-// SECURITY: LoginOIDC links an account only through a /p/system sign-in that verified its email; any other account's email is a claim.
-func emailProven(u *user.User) bool { return u.IDPIssuer == ConsoleIssuer }
 
 // UpdateProfile sets the person's name and returns them.
 func (s *Service) UpdateProfile(ctx context.Context, userID uuid.UUID, name string) (*user.User, error) {

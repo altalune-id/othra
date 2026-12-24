@@ -631,3 +631,11 @@ func TestAcceptByPublicID_DraftIsNotUsable(t *testing.T) {
 	_, err = f.svc.AcceptByPublicID(f.ctx, d.PublicID, f.newcomer("dina@x.io"))
 	assert.Equal(t, invite.ReasonNotFound, invite.ReasonOf(err))
 }
+
+// SECURITY: "\u017f" folds to "s" but is another mailbox.
+func TestAcceptByPublicID_FoldingLookAlikeIsRefused(t *testing.T) {
+	f := newFixture(t)
+	c := f.create("sam@x.io", member.RoleMember)
+	_, err := f.svc.AcceptByPublicID(f.ctx, c.Invite.PublicID, f.newcomer("\u017fam@x.io"))
+	assert.True(t, invite.IsEmailMismatchError(err), "got %v", err)
+}

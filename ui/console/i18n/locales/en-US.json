@@ -221,6 +221,7 @@
   "error.load_rs": "Failed to load the resource servers",
   "error.load_signin": "Failed to load the sign-in methods",
   "error.load_webhooks": "Failed to load webhooks",
+  "error.open_joined_org": "You joined the organization, but it failed to open",
   "error.org_not_found": "Organization not found",
   "error.ping_webhook": "Failed to ping webhook",
   "error.project_not_found": "Project not found",

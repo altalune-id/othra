@@ -24,8 +24,8 @@ type Profiles interface {
 	SignOutEverywhere(ctx context.Context, userID uuid.UUID) error
 	SetActiveOrg(ctx context.Context, sid string, p session.Principal, orgID uuid.UUID) (session.Principal, error)
 	CreateOwnOrg(ctx context.Context, userID uuid.UUID, name, slug string) (*org.Org, error)
-	ListMyInvites(ctx context.Context, userID uuid.UUID) ([]PendingInvite, error)
-	AcceptMyInvite(ctx context.Context, userID uuid.UUID, publicID string) (uuid.UUID, error)
+	ListMyInvites(ctx context.Context, userID uuid.UUID, verifiedEmail string) ([]PendingInvite, error)
+	AcceptMyInvite(ctx context.Context, userID uuid.UUID, verifiedEmail, publicID string) (uuid.UUID, error)
 }
 
 // AuthService implements auth.v1.AuthService; every id it returns is a public id.
@@ -155,7 +155,7 @@ func (s *AuthService) ListMyInvites(
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.profiles.ListMyInvites(ctx, p.UserID)
+	list, err := s.profiles.ListMyInvites(ctx, p.UserID, p.VerifiedEmail)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (s *AuthService) AcceptMyInvite(
 	if err != nil {
 		return nil, err
 	}
-	orgID, err := s.profiles.AcceptMyInvite(ctx, p.UserID, req.Msg.GetInviteId())
+	orgID, err := s.profiles.AcceptMyInvite(ctx, p.UserID, p.VerifiedEmail, req.Msg.GetInviteId())
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +291,7 @@ func (s *AuthService) landing(ctx context.Context, p session.Principal, out *aut
 	if _, err := invitee(ctx); err != nil || s.profiles == nil {
 		return nil //nolint:nilerr // a key or token has no landing page.
 	}
-	list, err := s.profiles.ListMyInvites(ctx, p.UserID)
+	list, err := s.profiles.ListMyInvites(ctx, p.UserID, p.VerifiedEmail)
 	if err != nil {
 		return err
 	}

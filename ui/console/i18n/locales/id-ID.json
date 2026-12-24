@@ -221,6 +221,7 @@
   "error.load_rs": "Gagal memuat resource server",
   "error.load_signin": "Gagal memuat metode masuk",
   "error.load_webhooks": "Gagal memuat webhook",
+  "error.open_joined_org": "Anda sudah bergabung, tetapi organisasi gagal dibuka",
   "error.org_not_found": "Organisasi tidak ditemukan",
   "error.ping_webhook": "Gagal ping webhook",
   "error.project_not_found": "Proyek tidak ditemukan",

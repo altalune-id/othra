@@ -20,6 +20,8 @@ export function useMyInvites() {
   const error = ref<ShownError | null>(null);
   const accepting = ref('');
   const acceptError = ref<ShownError | null>(null);
+  const landingError = ref<ShownError | null>(null);
+  let joinedSlug: string | undefined;
 
   async function load() {
     loading.value = true;
@@ -42,6 +44,20 @@ export function useMyInvites() {
     await navigateTo('/orgs', { replace: true });
   }
 
+  // land opens the org an accept joined; it is safe to call again, the accept is done.
+  async function land() {
+    landingError.value = null;
+    try {
+      await orgs.load();
+      if (orgs.error) {
+        return;
+      }
+      await navigateTo(await landing.resolve(joinedSlug), { replace: true });
+    } catch (e) {
+      landingError.value = showError(e, 'error.open_joined_org');
+    }
+  }
+
   async function accept(id: string) {
     if (accepting.value) {
       return;
@@ -50,11 +66,9 @@ export function useMyInvites() {
     acceptError.value = null;
     try {
       const res = await auth.acceptMyInvite({ inviteId: id });
-      await orgs.load();
-      if (orgs.error) {
-        return;
-      }
-      await navigateTo(await landing.resolve(res.org?.slug), { replace: true });
+      joinedSlug = res.org?.slug;
+      items.value = items.value.filter(inv => inv.id !== id);
+      await land();
     } catch (e) {
       acceptError.value = showError(e, 'error.accept_invite');
       if (errorCode(e) === 'INV001') {
@@ -79,5 +93,5 @@ export function useMyInvites() {
     }
   }
 
-  return { items, loading, error, accepting, acceptError, load, leaveIfEmpty, accept, roleLabel };
+  return { items, loading, error, accepting, acceptError, landingError, load, leaveIfEmpty, accept, land, roleLabel };
 }

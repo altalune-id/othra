@@ -31,16 +31,14 @@ type invitee struct {
 func (f *apiFixture) orglessPerson(t *testing.T, email string) invitee {
 	t.Helper()
 	id := f.person(t, email)
-	f.proveEmail(t, id)
-	s := f.sessionOf(t, session.Principal{Source: session.SourceOIDC, UserID: id, Email: email})
+	s := f.sessionOf(t, session.Principal{Source: session.SourceOIDC, UserID: id, Email: email, VerifiedEmail: email})
 	return invitee{id: id, cookie: s.cookie}
 }
 
-func (f *apiFixture) proveEmail(t *testing.T, id uuid.UUID) {
+func (f *apiFixture) provenCookie(t *testing.T, p session.Principal) string {
 	t.Helper()
-	linked, err := f.svcs.Users.LinkIDP(t.Context(), id, auth.ConsoleIssuer, "sub-"+id.String())
-	require.NoError(t, err)
-	require.True(t, linked)
+	p.VerifiedEmail = p.Email
+	return f.sessionOf(t, p).cookie
 }
 
 func (f *apiFixture) inviteTo(t *testing.T, o *org.Org, email string) string {
@@ -230,6 +228,42 @@ func TestMyInvites_APasswordAccountMatchesNothing(t *testing.T) {
 	assert.Zero(t, f.membershipCount(t, id))
 }
 
+// SECURITY: a linked account whose upstream email moved on does not own invites to its old address; the unchanged one does.
+func TestMyInvites_OnlyTheEmailOfThisSignInMatches(t *testing.T) {
+	f := newCloudAPIFixture(t)
+	x := f.newOrg(t, "x-org")
+	signIn := func(email string) (session.Principal, string) {
+		p, err := f.svcs.Auth.LoginOIDC(t.Context(), auth.OIDCSignIn{Subject: "sub-1", Email: email, EmailVerified: true, Name: "Ana"})
+		require.NoError(t, err)
+		return p, f.sessionOf(t, p).cookie
+	}
+	ana, _ := signIn("a@corp.example.com")
+	inv := f.inviteTo(t, x, "a@corp.example.com")
+	moved, movedCookie := signIn("a@new.example.com")
+	require.Equal(t, ana.UserID, moved.UserID, "the subject still finds the account")
+	require.Equal(t, "a@corp.example.com", moved.Email, "the stored email stays")
+	old := ana
+	old.VerifiedEmail = ""
+
+	for name, cookie := range map[string]string{"moved email": movedCookie, "session with none recorded": f.sessionOf(t, old).cookie} {
+		got, err := f.listMyInvites(t, cookie)
+		require.NoError(t, err, name)
+		assert.Empty(t, got, name)
+		_, err = f.acceptMyInvite(t, cookie, inv)
+		assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), name)
+	}
+	assert.False(t, f.acceptedAt(t, inv))
+	assert.Zero(t, f.membershipCount(t, ana.UserID))
+
+	_, cookie := signIn("A@Corp.example.com")
+	got, err := f.listMyInvites(t, cookie)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	_, err = f.acceptMyInvite(t, cookie, inv)
+	require.NoError(t, err)
+	assert.True(t, f.acceptedAt(t, inv))
+}
+
 // SECURITY: staff on a support visit act for the org they visit, never for themselves.
 func TestMyInvites_ASupportVisitIsRefused(t *testing.T) {
 	f := newCloudAPIFixture(t)
@@ -237,7 +271,7 @@ func TestMyInvites_ASupportVisitIsRefused(t *testing.T) {
 	staff := f.orglessPerson(t, "staff@example.com")
 	_, err := f.svcs.Members.Add(t.Context(), f.sysID, staff.id, member.RoleAdmin)
 	require.NoError(t, err)
-	s := f.sessionOf(t, session.Principal{Source: session.SourceOIDC, UserID: staff.id, Email: "staff@example.com"})
+	s := f.sessionOf(t, session.Principal{Source: session.SourceOIDC, UserID: staff.id, Email: "staff@example.com", VerifiedEmail: "staff@example.com"})
 	id := f.inviteTo(t, x, "staff@example.com")
 	f.enterSupport(t, s, visited.PublicID)
 
