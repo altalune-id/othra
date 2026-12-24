@@ -11,6 +11,8 @@ import (
 
 	"github.com/altalune-id/othra/apperror"
 	apperrorv1 "github.com/altalune-id/othra/gen/go/apperror/v1"
+	"github.com/altalune-id/othra/internal/boot"
+	"github.com/altalune-id/othra/internal/org"
 )
 
 func TestExitCodeFor(t *testing.T) {
@@ -51,6 +53,13 @@ func TestExitCodeFor_EveryDomainFollowsTheKind(t *testing.T) {
 	} {
 		assert.Equal(t, want, ExitCodeFor(apperror.New(code, "x")), code)
 	}
+}
+
+func TestExitCodeFor_StdioOrg(t *testing.T) {
+	assert.Equal(t, ExitInstallRequired, ExitCodeFor(&boot.StdioNoOrgError{}))
+	assert.Equal(t, ExitInvalidArg, ExitCodeFor(&boot.StdioOrgChoiceError{IDs: []string{"org_a", "org_b"}}))
+	assert.Equal(t, ExitNotFound, ExitCodeFor(&org.NotFoundError{ID: "org_nope"}))
+	assert.Equal(t, ExitInstallRequired, ExitCodeFor(apperror.New(apperror.CodeInstallRequired, "x")))
 }
 
 func TestRuntimeFromCtx_Missing(t *testing.T) {

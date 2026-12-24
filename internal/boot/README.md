@@ -37,8 +37,8 @@ flowchart TD
     K --> L[App]
 ```
 
-`App.Run` starts the supervisor (`serve`). `App.RunMCP` serves MCP over stdio
-instead (`othra mcp`). `App.SetPassword` (`othra admin set-password`), `App.SignInLink` (`othra admin sign-in-link`) and
+`App.Run` starts the supervisor (`serve`). `App.RunMCP` serves the stdio allowlist
+over stdio instead (`othra mcp`, `mcp_stdio.go`), with console mail sent to stderr. `App.SetPassword` (`othra admin set-password`), `App.SignInLink` (`othra admin sign-in-link`) and
 `App.AddMember` (`othra member add`) are operator actions, booted with the
 install URL, scheduler and consumer off.
 `BootRemote` (`remote.go`) is the CLI side: config, a logger and a Connect
@@ -58,7 +58,7 @@ flowchart TD
     CON["/console"] --> G3[InstallGate] --> S3[Session] --> W3[WelcomeGate] --> CG3["ConsoleGate: /login redirect or Basic challenge"] --> SPA[console SPA]
     SPA -. calls .-> API
     MCPH["/mcp HTTP"] --> G4[InstallGate] --> A4["mcp.Authenticate: key, /p/system token or Basic, no cookie; tenant from the Principal"] --> T4["tool scope check"] --> V4["validate (proto rules)"] --> DC
-    MCPS["othra mcp stdio"] --> SYS["session.System() Principal"] --> T4
+    MCPS["othra mcp stdio"] --> SYS["session.System(org) Principal, stdioTools() allowlist"] --> T4
     ACC["/p/{handle}/api/ (account.v1)"] --> H5["hosted group: no-store, CSP, CrossOrigin"] --> C5["CrossOriginProtection, POST JSON or proto only"] --> R5["hosted.Web.EndUser: issuer, active account, terms; tenant"] --> I5["RequestID, Wrap, end-user gate (EndUserTable)"] --> V5["validate (proto rules)"] --> DC
     LB["/healthz, /readyz"] --> HW["health web.go (no gate, session or CSRF)"] --> HS["health service.go"] --> DBH["db-health monitor"]
     HS -. "when Redis is used" .-> RDH["redis-health monitor"]
@@ -86,7 +86,7 @@ flowchart TD
 - **App-only tools:** a tool marked `app_only` carries `_meta.ui.visibility: ["app"]`, so a host that honours MCP Apps offers it to the MCP view, not the model; with `mcp.appsUI` off it is not registered at all. A drafted invite is sent only through one (`member_invite_confirm`) or the console; on a host that ignores the visibility the model can call it too.
 - **MCP scopes:** `tools/list` and `tools/call` both check every one of the tool's permissions against those the caller holds (`mcpinternal.ScopesFromContext`). No Principal holds none.
 - **MCP sign-in (OAuth):** with `mcp.enabled`, an issuer and no basic mode (`mcpOAuth`), `/mcp` also takes access tokens from `/p/system` (`Services.MCPTokens`, `auth.TokenAuthenticator` in `mcpChain`). The verifier reads the issuer's keys in process through `oidc.InProcess`, as the console RP does, and is pinned to `mcp.audience` (default `<base>/mcp`, RFC 8707). A token finds its person only through the console's `ConsoleIssuer` link (`Auth.Token`); it acts in the person's one org, with its scopes ∩ their role ∩ `scope.Holds`, never as an operator. `mcpSystemResource` is the one source of Othra's own resource server: install seeds it (`seedConsoleProject`) and every serving boot runs `reconcileMCPResource`, with `mcp.clientHosts` as its CIMD admission; with MCP OAuth off it closes that admission (`CloseSystem`), so `/p/system` stops advertising CIMD. Othra serves that server's RFC 9728 document itself, so `resourceserver.ReconcileSystem` marks it trusted and verified without a fetch, the scheduled re-check skips it, and no RPC changes it (`PRJ011`). The document is mounted at the root, outside `http.basePath` and the session and CSRF gates. Answers: no credential 401 with `resource_metadata`; a refused credential `invalid_token`; a tool scope never granted 403 `insufficient_scope`; an outage 503 `GEN009` with no challenge.
-- **stdio:** `othra mcp` runs as `session.System()`, an operator, never as "no Principal".
+- **stdio:** `othra mcp` runs as `session.System(org)`, never as "no Principal": pinned to one org (`--org-id`, else the only org), holding what an org-wide key may hold (`authz` maps the system source to `scope.HolderAny`), never an operator. The pin also sets the tenant scope, so project lookups answer under row-level security. It serves the `stdioTools()` allowlist and needs no `mcp.enabled`. A stored session naming the system source never loads (`session.SystemSessionError`).
 - **Who calls services directly:** any signed-in surface (Connect, MCP, a signed-in web page) calls the `controlplane` handlers, never a service, because the handlers hold the permission and reach checks; services check domain rules only. Only pre-sign-in pages (login, install, invite landing), operator commands that boot the `App`, and workers call services directly. `reach_integration_test.go` calls every RPC from another org, and with a key limited to another project of the same org (only `GetOrg`, `ListOrgs` and `ListProjects` answer; the list holds only what the key reaches).
 
 ## Domains and their surfaces
@@ -237,7 +237,7 @@ the install URL). `member` gets `WithOperatorSupport(caps.OperatorOrgSupport)` (
 off in selfhosted): staff (an operator who is a person) follow their role in orgs they belong
 to, and manage other orgs with the admin permission set only when it is on (selfhosted refuses
 them there). No one acts on or grants more permissions than they hold, so only owners touch
-owners. The stdio System principal, basic auth and the CLI `App` keep full operator power.
+owners. Basic auth and the CLI `App` keep full operator power; the stdio System principal is no operator.
 `WithDirectory(memberDirectory{…})` lets `member add --org-id` find the user by email and the org by
 its public id.
 `auth.Service` also changes a person's own account for the console profile page: `ChangePassword` checks
