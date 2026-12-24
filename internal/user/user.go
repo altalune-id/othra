@@ -85,6 +85,16 @@ func NormalizeEmail(email string) (string, error) {
 	return e, nil
 }
 
+// SameEmail reports whether a and b normalize to the same address; an invalid address matches nothing.
+func SameEmail(a, b string) bool {
+	x, err := NormalizeEmail(a)
+	if err != nil {
+		return false
+	}
+	y, err := NormalizeEmail(b)
+	return err == nil && x == y
+}
+
 type userRow struct {
 	ID              uuid.UUID      `alias:"users.id"`
 	PublicID        string         `alias:"users.public_id"`

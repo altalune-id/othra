@@ -46,6 +46,7 @@ const { moment } = useDates('—');
 const statusKeys: Record<string, string> = { pending: 'webhooks.status_pending', delivered: 'webhooks.status_delivered', failed: 'webhooks.status_failed' };
 const orgs = useOrgsStore();
 const projects = useProjectsStore();
+const canRead = useCan('webhook:read');
 const canWrite = useCan('webhook:write');
 const { $webhookClient: client } = useNuxtApp();
 
@@ -219,7 +220,7 @@ useHead({ title: () => `${project.value?.name ?? t('project.title')} · ${t('web
       </template>
     </PageHeader>
 
-    <ProjectReadOnlyNote v-if="!canWrite" />
+    <ProjectReadOnlyNote v-if="!canWrite" :text="canRead ? '' : t('webhooks.no_access')" />
     <ErrorText :error="retryError" />
     <SavedNote v-if="requeued" :label="requeued" />
 

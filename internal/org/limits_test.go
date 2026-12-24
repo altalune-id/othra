@@ -53,3 +53,24 @@ func TestCreate_NoCreatorIsNotCounted(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, lim.Checked)
 }
+
+func TestService_CanCreate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		allowed bool
+		max     int64
+		want    bool
+	}{
+		"room left":     {true, 1, true},
+		"limit reached": {true, 0, false},
+		"creation off":  {false, 1, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lim := &fakes.Limits{Max: map[limits.Key]int64{limits.UserOrgsCreated: tc.max}}
+			svc := org.NewService(&fakes.OrgStore{}, fakes.Transactor{}, fakes.NoMemberRoles{}, nil, testUnexpected())
+			got, err := svc.WithLimits(lim).WithCreation(tc.allowed).CanCreate(t.Context(), uuid.New())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+			assert.Empty(t, lim.Locked, "a read takes no lock")
+		})
+	}
+}

@@ -11,6 +11,7 @@ const route = useRoute();
 const { t } = useI18n();
 const orgs = useOrgsStore();
 const projects = useProjectsStore();
+const canRead = useCan('webhook:read');
 const canWrite = useCan('webhook:write');
 const org = computed(() => orgs.bySlug(route.params.org as string));
 const project = computed(() =>
@@ -31,7 +32,8 @@ useHead({ title: () => `${project.value?.name ?? t('project.title')} · ${t('web
         <WebhookCreateModal :org-id="org.id" :project-id="project.id" />
       </template>
     </PageHeader>
-    <ProjectReadOnlyNote v-if="!canWrite" />
-    <WebhookList :org-id="org.id" :project-id="project.id" />
+    <ProjectReadOnlyNote v-if="!canRead" :text="t('webhooks.no_access')" />
+    <ProjectReadOnlyNote v-else-if="!canWrite" />
+    <WebhookList v-if="canRead" :org-id="org.id" :project-id="project.id" />
   </div>
 </template>

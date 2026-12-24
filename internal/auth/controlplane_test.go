@@ -33,6 +33,8 @@ func (m orgByID) Get(_ context.Context, id uuid.UUID) (*org.Org, error) {
 
 func (orgByID) CreationAllowed() bool { return false }
 
+func (orgByID) CanCreate(context.Context, uuid.UUID) (bool, error) { return false, nil }
+
 func (m orgByID) ByPublicID(_ context.Context, publicID string) (*org.Org, error) {
 	for _, o := range m {
 		if o.PublicID == publicID {
@@ -45,6 +47,8 @@ func (m orgByID) ByPublicID(_ context.Context, publicID string) (*org.Org, error
 type creatingOrgs struct{ orgByID }
 
 func (creatingOrgs) CreationAllowed() bool { return true }
+
+func (creatingOrgs) CanCreate(context.Context, uuid.UUID) (bool, error) { return true, nil }
 
 type projectByID map[uuid.UUID]*project.Project
 
@@ -210,6 +214,10 @@ func (brokenOrgs) Get(context.Context, uuid.UUID) (*org.Org, error) {
 }
 
 func (brokenOrgs) CreationAllowed() bool { return false }
+
+func (brokenOrgs) CanCreate(context.Context, uuid.UUID) (bool, error) {
+	return false, errors.New("db down")
+}
 
 func (brokenOrgs) ByPublicID(context.Context, string) (*org.Org, error) {
 	return nil, errors.New("db down")

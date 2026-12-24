@@ -97,7 +97,7 @@ useHead({ title: () => `${t('admin.limits_title')} · Othra` });
             <span class="font-medium">{{ shown(row.effective) }}</span>
           </template>
           <template #cell-actions="{ row }: { row: LimitRow }">
-            <AppButton variant="ghost" size="xs" @click="edit.show({ kind: 'plan', subject: plan, key: row.key, value: row.planValue ?? row.defaultValue })">
+            <AppButton variant="ghost" size="xs" @click="edit.show({ kind: 'plan', subject: plan, key: row.key, value: row.planValue })">
               {{ t('common.edit') }}
             </AppButton>
             <AppButton v-if="row.planValue !== undefined" variant="ghost" size="xs" @click="clear.ask({ subjectKind: 'plan', subjectId: plan, key: row.key })">

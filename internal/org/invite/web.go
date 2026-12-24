@@ -228,7 +228,7 @@ func (h *Web) landing(r *http.Request, inv *Invite) (views.LandingData, error) {
 	}
 	p := session.PrincipalFrom(ctx)
 	switch {
-	case p.IsPerson() && !strings.EqualFold(p.Email, inv.Email):
+	case p.IsPerson() && !user.SameEmail(p.Email, inv.Email):
 		v.State, v.SignedInEmail = views.StateMismatch, p.Email
 	case p.IsPerson():
 		v.State = views.StateAccept

@@ -5,6 +5,7 @@ import { useLanding } from '~/components/layout/useLanding';
 import { useOrgCreation } from '~/components/org/create/useOrgCreation';
 import { logoURL } from '~/lib/auth/urls';
 import { useAuthStore } from '~/stores/auth';
+import { useMyInvitesStore } from '~/stores/myInvites';
 import { useOrgsStore } from '~/stores/orgs';
 import { useRecentStore } from '~/stores/recent';
 import { useUIStore } from '~/stores/ui';
@@ -22,12 +23,21 @@ const logo = logoURL(useRuntimeConfig().public.apiUrl);
 const current = computed(() => orgs.bySlug(route.params.org as string));
 const onPlatform = computed(() => route.path.startsWith('/admin'));
 const staff = computed(() => !!auth.me?.staff);
+const myInvites = useMyInvitesStore();
+const invited = computed(() => (auth.me?.support ? 0 : myInvites.items.length));
+if (!auth.me?.support) {
+  void myInvites.ensureLoaded();
+}
 const items = computed<EntityItem[]>(() =>
   recent.byRecency(orgs.items, o => o.slug, recent.orgs).map(org => ({ key: org.slug, label: org.name, active: org.slug === current.value?.slug })),
 );
 
 function openPlatform() {
   return navigateTo('/admin/orgs');
+}
+
+function openInvites() {
+  return navigateTo('/onboarding');
 }
 
 async function onSelect(slug: string) {
@@ -55,7 +65,13 @@ async function onSelect(slug: string) {
         <span class="truncate">{{ current?.name ?? (onPlatform ? t('admin.platform') : t('org.select')) }}</span>
       </span>
     </template>
-    <template v-if="canCreate || staff" #actions>
+    <template v-if="canCreate || staff || invited" #actions>
+      <li v-if="invited">
+        <button type="button" @click="openInvites()">
+          <Icon name="lucide:mail-open" size="16" class="shrink-0" />
+          {{ t('org.pending_invites', { count: invited }) }}
+        </button>
+      </li>
       <li v-if="staff">
         <button type="button" :class="{ 'menu-active': onPlatform }" @click="openPlatform()">
           <Icon name="lucide:shield" size="16" class="shrink-0" />

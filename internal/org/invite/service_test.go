@@ -584,3 +584,58 @@ func TestService_EventFailureFailsTheChange(t *testing.T) {
 	_, err := f.svc.Create(f.ctx, f.owner, f.org, "bob@x.io", member.RoleMember)
 	assert.True(t, isUnexpected(err), "got %v", err)
 }
+
+func TestAcceptByPublicID_JoinsTheInvitesOrg(t *testing.T) {
+	f := newFixture(t)
+	c := f.create("bob@x.io", member.RoleAdmin)
+	bob := f.newcomer("bob@x.io")
+	before := len(f.events.all())
+
+	orgID, err := f.svc.AcceptByPublicID(f.ctx, c.Invite.PublicID, bob)
+	require.NoError(t, err)
+	assert.Equal(t, f.org, orgID)
+	m, err := f.members.Find(f.ctx, f.org, bob)
+	require.NoError(t, err)
+	assert.Equal(t, member.RoleAdmin, m.Role)
+	got := f.events.all()
+	require.Len(t, got, before+1)
+	assert.Equal(t, events.MemberAdded, got[before].t)
+}
+
+func TestAcceptByPublicID_UnknownIsNotFound(t *testing.T) {
+	f := newFixture(t)
+	orgID, err := f.svc.AcceptByPublicID(f.ctx, "nope", f.newcomer("bob@x.io"))
+	assert.Equal(t, uuid.Nil, orgID)
+	assert.True(t, invite.IsNotFoundError(err), "got %v", err)
+}
+
+func TestAcceptByPublicID_OtherEmailIsRefused(t *testing.T) {
+	f := newFixture(t)
+	c := f.create("bob@x.io", member.RoleMember)
+	eve := f.newcomer("eve@x.io")
+
+	orgID, err := f.svc.AcceptByPublicID(f.ctx, c.Invite.PublicID, eve)
+	assert.Equal(t, uuid.Nil, orgID)
+	assert.True(t, invite.IsEmailMismatchError(err), "got %v", err)
+	stored, err := f.store.ByID(f.ctx, c.Invite.ID)
+	require.NoError(t, err)
+	assert.Nil(t, stored.AcceptedAt, "the invite is still live")
+	_, err = f.members.Find(f.ctx, f.org, eve)
+	assert.Error(t, err, "no membership")
+}
+
+func TestAcceptByPublicID_DraftIsNotUsable(t *testing.T) {
+	f := newFixture(t)
+	d, err := f.svc.Draft(f.ctx, f.admin, f.org, "dina@x.io")
+	require.NoError(t, err)
+	_, err = f.svc.AcceptByPublicID(f.ctx, d.PublicID, f.newcomer("dina@x.io"))
+	assert.Equal(t, invite.ReasonNotFound, invite.ReasonOf(err))
+}
+
+// SECURITY: "\u017f" folds to "s" but is another mailbox.
+func TestAcceptByPublicID_FoldingLookAlikeIsRefused(t *testing.T) {
+	f := newFixture(t)
+	c := f.create("sam@x.io", member.RoleMember)
+	_, err := f.svc.AcceptByPublicID(f.ctx, c.Invite.PublicID, f.newcomer("\u017fam@x.io"))
+	assert.True(t, invite.IsEmailMismatchError(err), "got %v", err)
+}

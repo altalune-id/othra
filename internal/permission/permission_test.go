@@ -61,8 +61,8 @@ func procedures(files ...protoreflect.FileDescriptor) []string {
 
 func TestEveryRPCHasAPermission(t *testing.T) {
 	procs := allProcedures()
-	require.Len(t, procs, 103,
-		"Org 5, Project 14, APIKey 3, Webhook 11, Auth 6, Member 4, Role 4, Invite 7, SigningKey 2, Client 8, ResourceServer 16, Upstream 6, EndUser 5, Admin 12")
+	require.Len(t, procs, 105,
+		"Org 5, Project 14, APIKey 3, Webhook 11, Auth 8, Member 4, Role 4, Invite 7, SigningKey 2, Client 8, ResourceServer 16, Upstream 6, EndUser 5, Admin 12")
 	table := Table()
 	for _, proc := range procs {
 		perms := table[proc]
@@ -141,6 +141,8 @@ func TestPermissionTable_Spec15(t *testing.T) {
 		"/auth.v1.AuthService/Whoami":                                         authz.AnyAuthenticated,
 		"/auth.v1.AuthService/SetActiveOrg":                                   authz.PersonOnly,
 		"/auth.v1.AuthService/CreateOwnOrg":                                   authz.PersonOnly,
+		"/auth.v1.AuthService/ListMyInvites":                                  authz.PersonOnly,
+		"/auth.v1.AuthService/AcceptMyInvite":                                 authz.PersonOnly,
 		"/auth.v1.AuthService/UpdateProfile":                                  authz.PersonOnly,
 		"/auth.v1.AuthService/ChangePassword":                                 authz.PersonOnly,
 		"/auth.v1.AuthService/SignOutEverywhere":                              authz.PersonOnly,

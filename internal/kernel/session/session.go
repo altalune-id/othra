@@ -30,17 +30,19 @@ func System(orgID uuid.UUID) Principal {
 
 // Principal is the authenticated caller. SECURITY: Scopes, Operator and reach fields are rebuilt per request, never persisted.
 type Principal struct {
-	UserID          uuid.UUID
-	KeyID           uuid.UUID
-	KeyHint         string
-	OwnerID         uuid.UUID
-	Email           string
-	Name            string
-	AvatarURL       string
-	Source          Source
-	IDPIssuer       string
-	IDPSubject      string
-	IDToken         string
+	UserID     uuid.UUID
+	KeyID      uuid.UUID
+	KeyHint    string
+	OwnerID    uuid.UUID
+	Email      string
+	Name       string
+	AvatarURL  string
+	Source     Source
+	IDPIssuer  string
+	IDPSubject string
+	IDToken    string
+	// VerifiedEmail is the normalized email this sign-in's ID token verified; empty for any other sign-in.
+	VerifiedEmail   string
 	Scopes          []string               `json:"-"`
 	TokenScopes     []string               `json:"-"`
 	Orgs            map[uuid.UUID][]string `json:"-"`

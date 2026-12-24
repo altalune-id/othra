@@ -251,6 +251,7 @@ func buildServices(k kernel.Kernel, cfg config.Config) *Services {
 		BaseURL:        publicBase(cfg.HTTP),
 		Identities:     users,
 		Invites:        consoleInvites{invites: svcs.Invites},
+		MyInvites:      myInvites{invites: svcs.Invites},
 		OrgCreator:     orgs,
 		SystemSessions: systemSessions{svcs: svcs},
 		OpenSignup:     cfg.OpenSignup(),
@@ -471,6 +472,27 @@ func (c consoleInvites) Claim(ctx context.Context, seat *auth.Seat, userID uuid.
 		return false, noSeat(err)
 	}
 	return true, nil
+}
+
+type myInvites struct{ invites *invite.Service }
+
+func (c myInvites) ForEmail(ctx context.Context, email string) ([]auth.PendingInvite, error) {
+	list, err := c.invites.PendingFor(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]auth.PendingInvite, 0, len(list))
+	for _, p := range list {
+		out = append(out, auth.PendingInvite{
+			ID: p.PublicID, OrgID: p.OrgPublicID, OrgName: p.OrgName, Role: string(p.Role), RoleName: p.RoleName,
+			InviterName: p.InviterName, ExpiresAt: p.ExpiresAt,
+		})
+	}
+	return out, nil
+}
+
+func (c myInvites) Accept(ctx context.Context, publicID string, userID uuid.UUID) (uuid.UUID, error) {
+	return c.invites.AcceptByPublicID(ctx, publicID, userID)
 }
 
 // NOTE: an invite that is gone, used, expired or for another email is no seat to claim, not a failure.

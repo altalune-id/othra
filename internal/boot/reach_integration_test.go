@@ -46,6 +46,7 @@ var noTenantInput = map[string]string{
 	authv1connect.AuthServiceChangePasswordProcedure:         "changes the caller's own password; person only",
 	authv1connect.AuthServiceSignOutEverywhereProcedure:      "ends the caller's own sessions; person only",
 	authv1connect.AuthServiceCreateOwnOrgProcedure:           "makes the caller's own new org; names no existing one; person only",
+	authv1connect.AuthServiceListMyInvitesProcedure:          "lists only invites addressed to the caller's own proven email; takes no id; person only",
 	orgv1connect.OrgServiceListOrgsProcedure:                 "lists only the orgs the caller reaches; takes no id",
 	orgv1connect.OrgServiceCreateOrgProcedure:                "makes a new org; names no existing one",
 	adminv1connect.AdminServiceRenewSupportProcedure:         "staff only; renews the caller's own support session",
@@ -282,10 +283,10 @@ func TestReach_AnotherOrgIsRefused(t *testing.T) {
 	}
 	callers := map[string]func(t *testing.T, f *apiFixture, s reachOrg) (string, string){
 		"owner of org A": func(t *testing.T, f *apiFixture, s reachOrg) (string, string) {
-			cookie, p, _ := f.personCookieIn(t, s.orgA, "a-owner@example.com", member.RoleOwner)
+			_, p, _ := f.personCookieIn(t, s.orgA, "a-owner@example.com", member.RoleOwner)
 			require.Equal(t, s.orgA, p.ActiveOrgID)
 			require.False(t, p.Operator, "an operator reaches every org by design; this caller must not be one")
-			return "Cookie", cookie
+			return "Cookie", f.provenCookie(t, p)
 		},
 		"org A key with every scope": func(t *testing.T, f *apiFixture, s reachOrg) (string, string) {
 			return "Authorization", "Bearer " + f.mintKey(t, apikey.CreateRequest{OrgID: s.orgA, Kind: apikey.KindOrg, Scopes: mintableScopes(), AllProjects: true})
@@ -361,7 +362,8 @@ func TestReach_ProjectLimitedKeyCannotSubscribeToOrgEvents(t *testing.T) {
 func TestReach_UUIDsAndGarbageAreRefused(t *testing.T) {
 	f := newAPIFixture(t)
 	s := seedReach(t, f)
-	cookie, _, _ := f.personCookieIn(t, s.orgB, "b-owner@example.com", member.RoleOwner)
+	_, p, _ := f.personCookieIn(t, s.orgB, "b-owner@example.com", member.RoleOwner)
+	cookie := f.provenCookie(t, p)
 	garbage := reachIDs{"nope", "nope", "nope", "nope", "nope", "nope", "nope", "nope", "nope", "nope", "nope", "nope", "nope"}
 	const unknownID = "unknwnunknwnunknwnabc"
 	unknown := reachIDs{

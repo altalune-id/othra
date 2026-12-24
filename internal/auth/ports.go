@@ -45,11 +45,12 @@ type ProjectLister interface {
 	List(ctx context.Context, orgID uuid.UUID) ([]*project.Project, error)
 }
 
-// OrgGetter loads an org by id or public id and says whether this deployment lets callers create orgs.
+// OrgGetter loads an org by id or public id and says whether this deployment, and a person's limit, allow creating orgs.
 type OrgGetter interface {
 	Get(ctx context.Context, id uuid.UUID) (*org.Org, error)
 	ByPublicID(ctx context.Context, publicID string) (*org.Org, error)
 	CreationAllowed() bool
+	CanCreate(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 // ProjectGetter loads a project by id.
@@ -106,6 +107,7 @@ type Deps struct {
 	BaseURL    string
 	Identities Identities
 	Invites    ConsoleInvites
+	MyInvites  MyInvites
 	OrgCreator OrgCreator
 	// SystemSessions ends the person's /p/system sessions on sign out everywhere; nil skips that step.
 	SystemSessions SystemSessions
@@ -128,6 +130,25 @@ type SystemSessions interface {
 	EndAll(ctx context.Context, subject string) error
 	// RevokeAll ends the same sessions and every grant with them, offline access included.
 	RevokeAll(ctx context.Context, subject string) error
+}
+
+// PendingInvite is a live invite addressed to a person, as they see it; every id is public.
+type PendingInvite struct {
+	ID          string
+	OrgID       string
+	OrgName     string
+	Role        string
+	RoleName    string
+	InviterName string
+	ExpiresAt   time.Time
+}
+
+// MyInvites lists and accepts the live invites addressed to a person; boot adapts invite.Service to it.
+type MyInvites interface {
+	// ForEmail returns the live invites addressed to email in every org, oldest first.
+	ForEmail(ctx context.Context, email string) ([]PendingInvite, error)
+	// Accept accepts the invite with publicID for userID and returns the id of the org it joins.
+	Accept(ctx context.Context, publicID string, userID uuid.UUID) (uuid.UUID, error)
 }
 
 // OrgCreator creates an org; with CreatedBy set, its creator owns it (org.Service and boot's after-create hook).
