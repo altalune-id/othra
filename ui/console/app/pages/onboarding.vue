@@ -2,8 +2,8 @@
 import AppButton from '#base/components/ui/AppButton.vue';
 import ErrorText from '#base/components/ui/ErrorText.vue';
 import LoadError from '#base/components/ui/LoadError.vue';
+import LoadingStatus from '#base/components/ui/LoadingStatus.vue';
 import { useDates } from '#base/composables/useDates';
-import { useLanding } from '~/components/layout/useLanding';
 import OrgFields from '~/components/org/create/OrgFields.vue';
 import { useMyInvites } from '~/components/org/onboarding/useMyInvites';
 import { useOnboarding } from '~/components/org/onboarding/useOnboarding';
@@ -13,22 +13,22 @@ import { useOrgsStore } from '~/stores/orgs';
 const { t } = useI18n();
 const orgs = useOrgsStore();
 const auth = useAuthStore();
-const { resolve } = useLanding();
 const { name, slug, busy, error, fieldErrors, submit } = useOnboarding();
 const { items, loading: invitesLoading, error: invitesError, accepting, acceptError, landingError, load: loadInvites, leaveIfEmpty, accept, land, roleLabel } = useMyInvites();
 const { date } = useDates();
 
+const ready = ref(false);
+
 async function showInvites() {
   await loadInvites();
-  await leaveIfEmpty();
+  if (!(await leaveIfEmpty())) {
+    ready.value = true;
+  }
 }
 
 async function start() {
   if (orgs.error) {
-    return;
-  }
-  if (orgs.items.length > 0) {
-    await navigateTo(await resolve(), { replace: true });
+    ready.value = true;
     return;
   }
   await showInvites();
@@ -39,15 +39,18 @@ async function retry() {
   await start();
 }
 
-await Promise.all([orgs.ensureLoaded(), auth.load()]);
-await start();
+// NOTE: not awaited, so the page renders its spinner while this runs.
+void Promise.all([orgs.ensureLoaded(), auth.load()]).then(start);
 
 useHead({ title: () => `${t('onboarding.title')} · Othra` });
 </script>
 
 <template>
   <div class="mx-auto w-full max-w-lg px-4 py-8 sm:px-6 sm:py-16">
-    <LoadError v-if="orgs.error" :error="orgs.error" :busy="orgs.loading" :retry-label="t('common.retry')" @retry="retry()" />
+    <div v-if="!ready" class="flex justify-center py-16">
+      <LoadingStatus :label="t('common.loading')" />
+    </div>
+    <LoadError v-else-if="orgs.error" :error="orgs.error" :busy="orgs.loading" :retry-label="t('common.retry')" @retry="retry()" />
     <LoadError v-else-if="landingError" :error="landingError" :retry-label="t('common.retry')" @retry="land()" />
     <div v-else class="flex flex-col gap-6">
       <LoadError v-if="invitesError" :error="invitesError" :busy="invitesLoading" :retry-label="t('common.retry')" @retry="showInvites()" />
@@ -62,15 +65,16 @@ useHead({ title: () => `${t('onboarding.title')} · Othra` });
           </p>
         </div>
         <ul class="flex flex-col divide-y divide-base-300">
-          <li v-for="inv in items" :key="inv.id" class="flex items-center justify-between gap-4 py-3">
+          <li v-for="inv in items" :key="inv.id" class="flex items-center justify-between gap-4 py-3 last:pb-0">
             <div class="flex min-w-0 flex-col gap-0.5">
               <p class="font-medium break-words">
                 {{ inv.orgName }}
               </p>
               <p class="text-ui text-base-content/70">
-                {{ roleLabel(inv) }}<template v-if="inv.inviterName">
-                  · {{ t('onboarding.invited_by', { name: inv.inviterName }) }}
-                </template>
+                {{ roleLabel(inv) }}
+              </p>
+              <p v-if="inv.inviterName" class="truncate text-ui text-base-content/70" :title="t('onboarding.invited_by', { name: inv.inviterName })">
+                {{ t('onboarding.invited_by', { name: inv.inviterName }) }}
               </p>
               <p class="text-xs text-base-content/70">
                 {{ t('onboarding.invite_expires', { date: date(inv.expiresAt) }) }}

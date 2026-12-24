@@ -14,7 +14,7 @@ export interface LimitPreset {
   kind: LimitTargetKind;
   subject: string;
   key: string;
-  value: number;
+  value?: number;
 }
 
 const cases = { plan: 'plan', org: 'orgId', user: 'userId' } as const;
@@ -66,7 +66,7 @@ export function useLimitEdit(plan: Ref<string>) {
     subject.value = preset?.subject ?? '';
     key.value = preset?.key ?? '';
     unlimited.value = preset?.value === -1;
-    value.value = preset && preset.value >= 0 ? preset.value : '';
+    value.value = preset?.value !== undefined && preset.value >= 0 ? preset.value : '';
     locked.value = !!preset;
     error.value = null;
     local.value = {};

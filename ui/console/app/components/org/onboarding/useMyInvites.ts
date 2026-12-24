@@ -4,6 +4,7 @@ import { useErrorMessage } from '#base/composables/useErrorMessage';
 import { errorCode } from '#base/lib/apperror/message';
 import { useLanding } from '~/components/layout/useLanding';
 import { useAuthStore } from '~/stores/auth';
+import { useMyInvitesStore } from '~/stores/myInvites';
 import { useOrgsStore } from '~/stores/orgs';
 
 // useMyInvites lists the live invites addressed to the signed-in person and joins one, landing on its org.
@@ -15,7 +16,8 @@ export function useMyInvites() {
   const authStore = useAuthStore();
   const landing = useLanding();
 
-  const items = ref<MyInvite[]>([]);
+  const invites = useMyInvitesStore();
+  const items = computed(() => invites.items);
   const loading = ref(false);
   const error = ref<ShownError | null>(null);
   const accepting = ref('');
@@ -27,21 +29,29 @@ export function useMyInvites() {
     loading.value = true;
     error.value = null;
     try {
-      items.value = (await auth.listMyInvites({})).invites;
+      await invites.load();
     } catch (e) {
       error.value = showError(e, 'error.load_invites');
-      items.value = [];
     } finally {
       loading.value = false;
     }
   }
 
-  async function leaveIfEmpty() {
-    if (error.value || items.value.length > 0 || authStore.me?.orgCreation === true) {
-      return;
+  // leaveIfEmpty sends away whoever has nothing to do here, and says whether it did.
+  async function leaveIfEmpty(): Promise<boolean> {
+    if (items.value.length > 0) {
+      return false;
+    }
+    if (orgs.items.length > 0) {
+      await navigateTo(await landing.resolve(), { replace: true });
+      return true;
+    }
+    if (error.value || authStore.me?.orgCreation === true) {
+      return false;
     }
     await authStore.refresh();
     await navigateTo('/orgs', { replace: true });
+    return true;
   }
 
   // land opens the org an accept joined; it is safe to call again, the accept is done.
@@ -67,7 +77,7 @@ export function useMyInvites() {
     try {
       const res = await auth.acceptMyInvite({ inviteId: id });
       joinedSlug = res.org?.slug;
-      items.value = items.value.filter(inv => inv.id !== id);
+      invites.items = invites.items.filter(inv => inv.id !== id);
       await land();
     } catch (e) {
       acceptError.value = showError(e, 'error.accept_invite');
