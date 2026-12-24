@@ -35,6 +35,8 @@ export function othra() {
         '.agents/**',
         '.claude/**',
         '.playwright-mcp/**',
+        '**/.vite-ssg-temp/**',
+        '**/.wrangler/**',
       ],
     },
     {

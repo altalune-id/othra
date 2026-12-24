@@ -21,6 +21,7 @@ ui/base/.nuxt/
 ui/base/.output/
 ui/base/coverage/
 ui/web/coverage/
+ui/marketing/
 internal/web/console/public/*
 !internal/web/console/public/.gitkeep
 internal/web/portal/public/*

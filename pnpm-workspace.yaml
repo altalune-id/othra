@@ -6,9 +6,22 @@ packages:
   - ui/web # CSS for the Go-rendered pages
   - ui/vitest-config # shared Vitest presets
   - ui/scripts # build and lint scripts
+  - ui/marketing # marketing site, prerendered and deployed on its own; not embedded
 
 onlyBuiltDependencies:
   - esbuild
+
+peerDependencyRules:
+  allowedVersions:
+    storybook>vite-plus: "1"
+
+packageExtensions:
+  unplugin-auto-import:
+    peerDependencies:
+      vite: "*"
+    peerDependenciesMeta:
+      vite:
+        optional: true
 
 minimumReleaseAge: 4320
 minimumReleaseAgeStrict: true
@@ -20,13 +33,13 @@ catalog:
   "@tailwindcss/vite": ^4.3.3
   "@types/node": ^26.6.5
   "@vitejs/plugin-vue": ^6.0.10
-  "@vitest/coverage-v8": 5.0.5
+  "@vitest/coverage-v8": 5.1.0
   "@vue/test-utils": 2.5.1
   daisyui: ^5.7.50
   happy-dom: 21.0.4
   tailwindcss: ^4.3.3
   typescript: 6.0.3
   vite: ^8.3.5
-  vitest: 5.0.5
+  vitest: 5.1.0
   vue: ^3.5.44
   vue-tsc: ^3.3.13
