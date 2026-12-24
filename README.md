@@ -192,7 +192,7 @@ instances with different URLs would keep undoing each other. Operator commands n
 
 ### Sign in to MCP with OAuth
 
-With `mcp.enabled: true`, an MCP client given only `<http.baseURL>/mcp` signs a person in at Othra's console issuer, `/p/system`, and calls the admin tools as that person. API keys keep working on `/mcp`; `othra mcp` (stdio) is unchanged. Basic auth mode has no console issuer, so MCP OAuth is off there.
+With `mcp.enabled: true`, an MCP client given only `<http.baseURL>/mcp` signs a person in at Othra's console issuer, `/p/system`, and calls the admin tools as that person. API keys keep working on `/mcp`; `othra mcp` (stdio) needs neither. Basic auth mode has no console issuer, so MCP OAuth is off there.
 
 ```sh
 OTHRA_MCP_ENABLED=true
@@ -204,6 +204,8 @@ OTHRA_MCP_AUDIENCE_OVERRIDE=true                     # only when a proxy serves 
 Othra registers its own `/mcp` resource server in the console project, at install and at every boot, from these keys; the console shows it read-only. The console project takes no registered clients, so an MCP client signs in through a Client ID Metadata Document (CIMD). Claude Code publishes one on `claude.ai`.
 
 The client finds everything else itself: `/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"`, and `/.well-known/oauth-protected-resource<http.basePath>/mcp` names the issuer and the scopes.
+
+Over stdio, `othra mcp` needs no key, no sign-in and no `mcp.enabled`. Run it with the same configuration as `serve`. It acts for one organization, the only one or the one `--org-id` names, with the read tools and `project_create`, and holds what an organization-wide API key may hold. It leaves out tools that send, call out, change trust, delete or return a secret. Give it only to an agent you trust like an organization admin.
 
 What a token can do:
 

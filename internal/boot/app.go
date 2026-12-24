@@ -2,16 +2,14 @@ package boot
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/google/uuid"
-	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/altalune-id/othra/config"
 	"github.com/altalune-id/othra/internal/auth"
 	"github.com/altalune-id/othra/internal/enduser"
 	"github.com/altalune-id/othra/internal/kernel"
-	"github.com/altalune-id/othra/internal/kernel/session"
 	"github.com/altalune-id/othra/internal/org/member"
 	"github.com/altalune-id/othra/internal/user"
 	rootmcp "github.com/altalune-id/othra/mcp"
@@ -25,6 +23,7 @@ type App struct {
 	Supervisor *worker.Supervisor
 	MCP        *rootmcp.Server
 
+	mcpConfig         config.MCPConfig
 	shutdownTelemetry func(context.Context) error
 	consoleSignIn     string
 	log               *slog.Logger
@@ -32,19 +31,6 @@ type App struct {
 
 // Run starts every supervised worker until ctx is cancelled or one fails.
 func (a *App) Run(ctx context.Context) error { return a.Supervisor.Run(ctx) }
-
-// RunMCP runs the MCP server over stdio until ctx is cancelled or the client disconnects.
-func (a *App) RunMCP(ctx context.Context) error {
-	return a.runMCP(ctx, &sdkmcp.StdioTransport{})
-}
-
-// SECURITY: stdio is trusted (whoever runs it holds the DB DSN), so it acts as the explicit system Principal, never as "no Principal".
-func (a *App) runMCP(ctx context.Context, t sdkmcp.Transport) error {
-	if a.MCP == nil {
-		return errors.New("boot: mcp is disabled (set mcp.enabled)")
-	}
-	return a.MCP.SDK().Run(session.PrincipalInto(ctx, session.System()), t)
-}
 
 // SetPassword replaces the password of the user with email and signs out every session of theirs.
 func (a *App) SetPassword(ctx context.Context, email, password string) error {
